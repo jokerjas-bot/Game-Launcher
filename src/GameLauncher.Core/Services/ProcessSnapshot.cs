@@ -35,10 +35,28 @@ public sealed class ProcessSnapshot
         game.ProcessNames.Any(Contains)
         || game.InstalledExecutables.SelectMany(name => _idsByName[name]).Any(id => IsInside(game.InstallDirectory, id));
 
+    /// <summary>
+    /// Nummern der Prozesse, die zum Beenden des Spiels gehören. Strenger als <see cref="IsRunning"/>:
+    /// Bei allgemeinen Dateinamen zählt nur, was nachweislich im Spielordner liegt.
+    /// </summary>
+    public IReadOnlyList<int> FindProcesses(Game game)
+    {
+        var names = game.InstalledExecutables.Count > 0 || !Directory.Exists(game.InstallDirectory)
+            ? game.InstalledExecutables
+            : GameExecutables.FindNames(game.InstallDirectory);
+        return game.ProcessNames.SelectMany(IdsOf)
+            .Concat(names.SelectMany(IdsOf).Where(id => _pathOf(id) is { } path && IsInside(game.InstallDirectory, path)))
+            .Where(id => id != Environment.ProcessId)
+            .Distinct()
+            .ToList();
+    }
+
     /// <summary>Geschützte Prozesse geben ihren Pfad nicht preis; dann entscheidet der Name.</summary>
     private bool IsInside(string directory, int processId) =>
-        _pathOf(processId) is not { } path
-        || path.StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        _pathOf(processId) is not { } path || IsInside(directory, path);
+
+    private static bool IsInside(string directory, string path) =>
+        path.StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static class NativeMethods
     {

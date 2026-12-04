@@ -44,6 +44,8 @@ public sealed record Game
     /// <summary>Öffentliche Bildadressen für ein besseres oder fehlendes Cover, beste zuerst.</summary>
     public IReadOnlyList<Uri> RemoteCovers { get; init; } = [];
 
+    public GameInfo Info { get; init; } = GameInfo.Empty;
+
     /// <summary>
     /// Schlüssel des eigentlichen Spiels, falls dieser Eintrag nur ein Starter dafür ist.
     /// Beispiel: VALORANT bei Epic startet lediglich den Riot Client.

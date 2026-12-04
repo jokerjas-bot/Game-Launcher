@@ -16,6 +16,10 @@ foreach (var group in result.Games.GroupBy(g => g.Kind).OrderBy(g => g.Key))
     {
         Console.WriteLine($"{game.ProviderId,-6} {game.Title,-42} Cover lokal={game.LocalCovers.Count} online={game.RemoteCovers.Count} "
                           + $"Update={(game.UpdatePending ? "ja" : "nein"),-4} zuletzt={game.LastPlayed?.LocalDateTime:dd.MM.yyyy}");
+        var info = game.Info;
+        Console.WriteLine($"       {info.Developer} | {info.ReleaseDate:dd.MM.yyyy} | {string.Join(", ", info.Genres)} | {string.Join(", ", info.Modes)} | "
+                          + $"Controller={info.ControllerSupport} | {info.ReviewPercent}% | Meta={info.Metascore} | {info.InstallSize / 1e9:0.0} GB | "
+                          + $"{info.StorePlaytime?.TotalHours:0.0} Std. | Hintergrund {info.LocalBackgrounds.Count}/{info.RemoteBackgrounds.Count} | {info.Description}");
     }
 }
 

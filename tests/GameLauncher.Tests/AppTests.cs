@@ -29,8 +29,9 @@ public class AppTests
         DateTimeOffset played = now.AddDays(-1);
 
         Assert.Equal("Noch nicht gespielt", PlayedText.Summary(null, null, now));
+        Assert.Equal("40 Min. gespielt", PlayedText.Summary(null, TimeSpan.FromMinutes(40), now));
         Assert.Equal("Gestern gespielt", PlayedText.Summary(played, null, now));
-        Assert.Equal("Gestern · 2 Std.", PlayedText.Summary(played, new(TimeSpan.FromHours(2), played), now));
+        Assert.Equal("Gestern · 2 Std.", PlayedText.Summary(played, TimeSpan.FromHours(2), now));
     }
 
     [Fact]

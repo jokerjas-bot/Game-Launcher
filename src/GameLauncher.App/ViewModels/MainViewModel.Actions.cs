@@ -11,6 +11,17 @@ namespace GameLauncher.App.ViewModels;
 /// <summary>Befehle der Kacheln und der Kopfzeile.</summary>
 public sealed partial class MainViewModel
 {
+    public string StoreNameOf(Game game) => _services.Library.ProviderFor(game).DisplayName;
+
+    /// <summary>Öffnet die große Ansicht mit allen Angaben zum Spiel.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ShowDetailsAsync(GameTileViewModel tile)
+    {
+        var details = new GameDetailsViewModel(tile, _services);
+        OpenDialog(details);
+        await details.LoadAsync();
+    }
+
     public bool CanOpenInClient(Game game) => _services.Library.ProviderFor(game).CanOpenInClient;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -112,10 +123,10 @@ public sealed partial class MainViewModel
 
         var picker = new CoverPickerViewModel(tile, _services.SteamGridDb, _services.Covers, async fileName =>
         {
-            Dialog = null;
+            CloseDialog();
             await UseCustomCoverAsync(tile, fileName);
         });
-        Dialog = picker;
+        OpenDialog(picker);
         await picker.LoadAsync();
     }
 
@@ -150,27 +161,28 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void RemoveGame(GameTileViewModel tile) => Dialog = new ConfirmViewModel(
+    private void RemoveGame(GameTileViewModel tile) => OpenDialog(new ConfirmViewModel(
         $"{tile.Title} entfernen?",
         "Nur der Eintrag verschwindet aus dem Launcher. Das Spiel selbst bleibt auf dem PC.",
         "Entfernen",
         async () =>
         {
-            Dialog = null;
+            _openDetails = null;
+            CloseDialog();
             _services.Database.DeleteManualGame(tile.Game.StoreId);
             await RefreshAsync();
-        });
+        }));
 
     [RelayCommand]
-    private void OpenSettings() => Dialog = new SettingsViewModel(_services, ReloadCoversAsync);
+    private void OpenSettings() => OpenDialog(new SettingsViewModel(_services, ReloadCoversAsync));
 
-    private void EditManualGame(ManualGame game, bool isNew) => Dialog = new ManualGameViewModel(game, isNew, _services.Desktop, async saved =>
+    private void EditManualGame(ManualGame game, bool isNew) => OpenDialog(new ManualGameViewModel(game, isNew, _services.Desktop, async saved =>
     {
-        Dialog = null;
+        CloseDialog();
         _services.Database.SaveManualGame(saved);
         await RefreshAsync();
         ShowInfo(isNew ? $"{saved.Title} wurde hinzugefügt." : $"{saved.Title} wurde gespeichert.");
-    });
+    }));
 
     private async Task UseCustomCoverAsync(GameTileViewModel tile, string? fileName)
     {

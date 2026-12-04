@@ -11,7 +11,8 @@ internal sealed record EpicCatalogItem(
     bool IsAddon,
     IReadOnlyList<string> ProcessNames,
     IReadOnlyList<string> LocalCovers,
-    IReadOnlyList<Uri> RemoteCovers);
+    IReadOnlyList<Uri> RemoteCovers,
+    GameInfo Info);
 
 /// <summary>
 /// Liest cache\prod\catalog-cache.json des neuen Epic Launchers. Das Format ist nicht dokumentiert;
@@ -21,6 +22,8 @@ internal static class EpicCatalog
 {
     /// <summary>Hochformat-Bilder in der Reihenfolge ihrer Eignung.</summary>
     private static readonly string[] CoverTypes = ["DieselGameBoxTall", "OfferImageTall"];
+
+    private static readonly string[] BackgroundTypes = ["DieselGameBox", "OfferImageWide"];
 
     public static IReadOnlyDictionary<string, EpicCatalogItem> Read(string dataFolder)
     {
@@ -59,18 +62,36 @@ internal static class EpicCatalog
     private static EpicCatalogItem ToItem(JsonElement item, string imageFolder)
     {
         var categories = item.Items("categories").Select(c => c.Text("path")).OfType<string>().ToList();
-        var covers = item.Items("keyImages")
-            .Where(image => CoverTypes.Contains(image.Text("type")))
-            .OrderBy(image => Array.IndexOf(CoverTypes, image.Text("type")))
-            .ToList();
+        var (localCovers, remoteCovers) = FindImages(item, imageFolder, CoverTypes);
+        var (localBackgrounds, remoteBackgrounds) = FindImages(item, imageFolder, BackgroundTypes);
+        var title = item.Text("title")?.Trim();
+        var description = item.Text("description")?.Trim();
 
         return new EpicCatalogItem(
-            item.Text("title")?.Trim(),
+            title,
             categories.Count > 0 && !categories.Contains("games") ? EntryKind.Software : EntryKind.Game,
             item.Property("mainGameItem") is { ValueKind: JsonValueKind.Object } || categories.Contains("addons"),
             ReadProcessNames(item),
-            covers.Select(image => FindLocalImage(imageFolder, image.Text("md5"))).OfType<string>().ToList(),
-            covers.Select(image => Uri.TryCreate(image.Text("url"), UriKind.Absolute, out var uri) ? uri : null).OfType<Uri>().ToList());
+            localCovers,
+            remoteCovers,
+            new GameInfo
+            {
+                Developer = item.Text("developer")?.Trim() is { Length: > 0 } developer ? developer : null,
+                Description = string.IsNullOrEmpty(description) || description == title ? null : description, // oft nur der Titel
+                LocalBackgrounds = localBackgrounds,
+                RemoteBackgrounds = remoteBackgrounds,
+            });
+    }
+
+    private static (List<string> Local, List<Uri> Remote) FindImages(JsonElement item, string imageFolder, string[] types)
+    {
+        var images = item.Items("keyImages")
+            .Where(image => types.Contains(image.Text("type")))
+            .OrderBy(image => Array.IndexOf(types, image.Text("type")))
+            .ToList();
+        return (
+            images.Select(image => FindLocalImage(imageFolder, image.Text("md5"))).OfType<string>().ToList(),
+            images.Select(image => Uri.TryCreate(image.Text("url"), UriKind.Absolute, out var uri) ? uri : null).OfType<Uri>().ToList());
     }
 
     private static List<string> ReadProcessNames(JsonElement item) =>

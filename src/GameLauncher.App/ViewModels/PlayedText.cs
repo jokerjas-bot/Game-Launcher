@@ -1,5 +1,4 @@
 using System.Globalization;
-using GameLauncher.Core.Data;
 
 namespace GameLauncher.App.ViewModels;
 
@@ -9,11 +8,12 @@ public static class PlayedText
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Beispiele: "Gestern · 3,5 Std.", "Vor 6 Tagen gespielt", "Noch nicht gespielt".</summary>
-    public static string Summary(DateTimeOffset? lastPlayed, PlaytimeTotal? playtime, DateTime now) => (lastPlayed, playtime) switch
+    public static string Summary(DateTimeOffset? lastPlayed, TimeSpan? playtime, DateTime now) => (lastPlayed, playtime) switch
     {
-        (null, _) => "Noch nicht gespielt",
+        (null, null) => "Noch nicht gespielt",
+        (null, { } total) => $"{Duration(total)} gespielt",
         ({ } date, null) => $"{Date(date.LocalDateTime, now)} gespielt",
-        ({ } date, { } total) => $"{Date(date.LocalDateTime, now)} · {Duration(total.Total)}",
+        ({ } date, { } total) => $"{Date(date.LocalDateTime, now)} · {Duration(total)}",
     };
 
     public static string Date(DateTime time, DateTime now) => (now.Date - time.Date).Days switch

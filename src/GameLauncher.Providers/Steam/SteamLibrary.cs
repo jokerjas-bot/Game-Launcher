@@ -14,7 +14,7 @@ public sealed class SteamLibrary(string steamPath)
     private const long StateUpdateRequired = 2;
     private const long StateFullyInstalled = 4;
 
-    private sealed record Manifest(uint AppId, string Name, string Directory, bool UpdatePending, DateTimeOffset? LastPlayed);
+    private sealed record Manifest(uint AppId, string Name, string Directory, bool UpdatePending, DateTimeOffset? LastPlayed, long Size);
 
     public IReadOnlyList<Game> ReadGames(CancellationToken cancellationToken = default)
     {
@@ -32,7 +32,10 @@ public sealed class SteamLibrary(string steamPath)
         }
 
         var details = ReadAppInfo(manifests.Keys.ToHashSet());
-        return manifests.Values.Select(m => ToGame(m, details.GetValueOrDefault(m.AppId))).ToList();
+        var playtimes = ReadPlaytimes();
+        return manifests.Values
+            .Select(m => ToGame(m, details.GetValueOrDefault(m.AppId), playtimes.TryGetValue(m.AppId, out var time) ? time : null))
+            .ToList();
     }
 
     /// <summary>Alle steamapps-Ordner: der Hauptordner und die in libraryfolders.vdf eingetragenen.</summary>
@@ -84,7 +87,8 @@ public sealed class SteamLibrary(string steamPath)
 
             var lastPlayed = state.GetLong("LastPlayed");
             return new Manifest(appId, name, directory, (flags & StateUpdateRequired) != 0,
-                lastPlayed > 0 ? DateTimeOffset.FromUnixTimeSeconds(lastPlayed) : null);
+                lastPlayed > 0 ? DateTimeOffset.FromUnixTimeSeconds(lastPlayed) : null,
+                state.GetLong("SizeOnDisk"));
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -107,7 +111,40 @@ public sealed class SteamLibrary(string steamPath)
         }
     }
 
-    private Game ToGame(Manifest manifest, SteamAppDetails? details)
+    /// <summary>Gesamte Spielzeiten des zuletzt genutzten Steam-Kontos aus dessen lokaler Einstellungsdatei.</summary>
+    private Dictionary<uint, TimeSpan> ReadPlaytimes()
+    {
+        var result = new Dictionary<uint, TimeSpan>();
+        try
+        {
+            var userData = new DirectoryInfo(Path.Combine(steamPath, "userdata"));
+            var file = !userData.Exists ? null : userData.EnumerateDirectories()
+                .Select(user => new FileInfo(Path.Combine(user.FullName, "config", "localconfig.vdf")))
+                .Where(f => f.Exists)
+                .MaxBy(f => f.LastWriteTimeUtc);
+            if (file is null)
+            {
+                return result;
+            }
+
+            var apps = VdfText.Parse(SharedFile.ReadText(file.FullName))["UserLocalConfigStore"]?["Software"]?["Valve"]?["Steam"]?["apps"];
+            foreach (var app in apps?.Children ?? [])
+            {
+                if (uint.TryParse(app.Key, out var appId) && app.Value.GetLong("Playtime") is > 0 and < int.MaxValue and var minutes)
+                {
+                    result[appId] = TimeSpan.FromMinutes(minutes);
+                }
+            }
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Steam: Spielzeiten nicht lesbar", e);
+        }
+
+        return result;
+    }
+
+    private Game ToGame(Manifest manifest, SteamAppDetails? details, TimeSpan? playtime)
     {
         var remote = (details?.CoverPaths ?? [])
             .Append("library_600x900_2x.jpg")
@@ -124,8 +161,15 @@ public sealed class SteamLibrary(string steamPath)
             Kind = KindOf(details?.Type),
             LastPlayed = manifest.LastPlayed,
             UpdatePending = manifest.UpdatePending,
-            LocalCovers = FindLocalCovers(manifest.AppId),
+            LocalCovers = FindLocalImages(manifest.AppId, "library_600x900.jpg", "library_capsule.jpg"),
             RemoteCovers = remote.ToList(),
+            Info = (details?.Info ?? GameInfo.Empty) with
+            {
+                InstallSize = manifest.Size > 0 ? manifest.Size : null,
+                StorePlaytime = playtime,
+                LocalBackgrounds = FindLocalImages(manifest.AppId, "library_hero.jpg"),
+                RemoteBackgrounds = [new Uri($"{CdnBase}/{manifest.AppId}/{details?.BackgroundPath ?? "library_hero.jpg"}")],
+            },
         };
     }
 
@@ -136,8 +180,8 @@ public sealed class SteamLibrary(string steamPath)
         _ => EntryKind.Game,
     };
 
-    /// <summary>Steam legt Cover je nach Alter direkt im App-Ordner oder in einem Unterordner mit Hash-Namen ab.</summary>
-    private IReadOnlyList<string> FindLocalCovers(uint appId)
+    /// <summary>Steam legt Bilder je nach Alter direkt im App-Ordner oder in einem Unterordner mit Hash-Namen ab.</summary>
+    private IReadOnlyList<string> FindLocalImages(uint appId, params string[] fileNames)
     {
         var folder = Path.Combine(steamPath, "appcache", "librarycache", appId.ToString());
         if (!Directory.Exists(folder))
@@ -145,7 +189,7 @@ public sealed class SteamLibrary(string steamPath)
             return [];
         }
 
-        return new[] { "library_600x900.jpg", "library_capsule.jpg" }
+        return fileNames
             .SelectMany(name => Directory.EnumerateFiles(folder, name, SearchOption.AllDirectories))
             .ToList();
     }

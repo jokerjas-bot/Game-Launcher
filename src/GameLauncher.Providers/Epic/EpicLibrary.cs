@@ -177,6 +177,7 @@ public sealed partial class EpicLibrary(string modernData, string legacyData)
                 InstalledExecutables = GameExecutables.FindNames(directory),
                 LocalCovers = details?.LocalCovers ?? [],
                 RemoteCovers = details?.RemoteCovers ?? [],
+                Info = details?.Info ?? GameInfo.Empty,
                 StarterForKey = FindRiotProduct(installation.Arguments),
             };
         }

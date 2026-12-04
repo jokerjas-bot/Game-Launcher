@@ -30,6 +30,10 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Frame" Property="Background" Value="{StaticResource AccentHover}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding CanStop}" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource Danger}" />
+                            <Setter TargetName="Symbol" Property="Text" Value="&#xE71A;" />
+                        </DataTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHover}" />
                             <Setter TargetName="Symbol" Property="Visibility" Value="Collapsed" />
@@ -80,7 +84,8 @@
     </Style>
 
     <ContextMenu x:Key="GameMenu" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-        <MenuItem Header="Spielen" IsEnabled="{Binding CanPlay}" Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="{Binding MenuLabel}" IsEnabled="{Binding CanPlayOrStop}" Command="{Binding Owner.PlayOrStopCommand}"
+                  CommandParameter="{Binding}" />
         <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding Owner.ToggleFavoriteCommand}" CommandParameter="{Binding}" />
         <Separator />
         <MenuItem Header="Im Store-Client öffnen" Command="{Binding Owner.OpenInClientCommand}" CommandParameter="{Binding}"
@@ -145,8 +150,8 @@
                                     </Border.Background>
                                 </Border>
                                 <Button Style="{StaticResource PlayButton}" Margin="12" VerticalAlignment="Bottom"
-                                        Content="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}"
-                                        Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}"
+                                        Content="{Binding PlayLabel}" IsEnabled="{Binding CanPlayOrStop}"
+                                        Command="{Binding Owner.PlayOrStopCommand}" CommandParameter="{Binding}"
                                         AutomationProperties.Name="{Binding Title, StringFormat={}{0} spielen}" />
                             </Grid>
 
@@ -215,6 +220,9 @@
                         <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PlayState.Launching}">
                             <Setter TargetName="Overlay" Property="Opacity" Value="1" />
                             <Setter TargetName="Subtitle" Property="Foreground" Value="{StaticResource Accent}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PlayState.Stopping}">
+                            <Setter TargetName="Overlay" Property="Opacity" Value="1" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PlayState.Running}">
                             <Setter TargetName="RunningBadge" Property="Visibility" Value="Visible" />

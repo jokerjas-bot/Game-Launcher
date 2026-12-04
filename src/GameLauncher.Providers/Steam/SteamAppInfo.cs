@@ -1,11 +1,14 @@
 using System.Text;
+using GameLauncher.Core.Models;
 
 namespace GameLauncher.Providers.Steam;
 
 /// <summary>Zusatzangaben aus Steams lokalem App-Cache.</summary>
 /// <param name="Type">Art laut Steam, z. B. "game", "tool" oder "application".</param>
 /// <param name="CoverPaths">Relative CDN-Pfade der Hochformat-Cover, höchste Auflösung zuerst.</param>
-public sealed record SteamAppDetails(string? Type, IReadOnlyList<string> CoverPaths);
+/// <param name="BackgroundPath">Relativer CDN-Pfad des breiten Hintergrundbilds.</param>
+/// <param name="Info">Angaben für die große Spielansicht.</param>
+public sealed record SteamAppDetails(string? Type, IReadOnlyList<string> CoverPaths, string? BackgroundPath, GameInfo Info);
 
 /// <summary>
 /// Liest steam\appcache\appinfo.vdf (Binärformat, Versionen 28 und 29). Das Format ist nicht
@@ -20,6 +23,33 @@ public static class SteamAppInfo
     private const int EntryHeaderSize = 4 + 4 + 8 + 20 + 4 + 20;
 
     private const int MaxDepth = 64;
+
+    /// <summary>Steams feste Genre-Nummern, soweit sie bei Spielen vorkommen.</summary>
+    private static readonly Dictionary<string, string> GenreNames = new()
+    {
+        ["1"] = "Action",
+        ["2"] = "Strategie",
+        ["3"] = "Rollenspiel",
+        ["4"] = "Gelegenheitsspiel",
+        ["9"] = "Rennspiel",
+        ["18"] = "Sport",
+        ["23"] = "Indie",
+        ["25"] = "Abenteuer",
+        ["28"] = "Simulation",
+        ["29"] = "MMO",
+        ["37"] = "Free-to-Play",
+        ["70"] = "Early Access",
+    };
+
+    private static readonly (string Category, string Name)[] ModeNames =
+    [
+        ("category_2", "Einzelspieler"),
+        ("category_1", "Mehrspieler"),
+        ("category_9", "Koop"),
+        ("category_38", "Online-Koop"),
+        ("category_49", "PvP"),
+        ("category_24", "Geteilter Bildschirm"),
+    ];
 
     /// <exception cref="FormatException">Bei unbekannter Version oder beschädigten Daten.</exception>
     /// <exception cref="EndOfStreamException">Wenn die Datei zu früh endet.</exception>
@@ -63,12 +93,50 @@ public static class SteamAppInfo
     private static SteamAppDetails ToDetails(VdfNode app)
     {
         var common = app["common"];
-        var capsule = common?["library_assets_full"]?["library_capsule"];
-        var covers = new[] { capsule?["image2x"], capsule?["image"] }
-            .Select(images => images?.GetString("english") ?? images?.Children.FirstOrDefault().Value?.Value)
+        var assets = common?["library_assets_full"];
+        var capsule = assets?["library_capsule"];
+        var covers = new[] { capsule?["image2x"], capsule?["image"] }.Select(ImagePath).OfType<string>().ToList();
+        return new SteamAppDetails(
+            common?.GetString("type"), covers, ImagePath(assets?["library_hero"]?["image"]),
+            common is null ? GameInfo.Empty : ReadInfo(common));
+    }
+
+    private static string? ImagePath(VdfNode? images) =>
+        images?.GetString("english") ?? images?.Children.FirstOrDefault().Value?.Value;
+
+    private static GameInfo ReadInfo(VdfNode common)
+    {
+        // Das erste Erscheinen zählt: "steam_release_date" ist bei Early-Access-Spielen der Tag der Vollversion.
+        var released = common.GetLong("original_release_date") is > 0 and var original ? original : common.GetLong("steam_release_date");
+        var categories = common["category"]?.Children.Select(c => c.Key).ToHashSet() ?? [];
+        return new GameInfo
+        {
+            Developer = ReadCompanies(common, "developer"),
+            Publisher = ReadCompanies(common, "publisher"),
+            ReleaseDate = released > 0 ? DateTimeOffset.FromUnixTimeSeconds(released) : null,
+            Genres = common["genres"]?.Children
+                .Select(g => GenreNames.GetValueOrDefault(g.Value.Value ?? "")).OfType<string>().ToList() ?? [],
+            Modes = ModeNames.Where(m => categories.Contains(m.Category)).Select(m => m.Name).Distinct().ToList(),
+            ControllerSupport = common.GetString("controller_support") switch
+            {
+                "full" => "Voll unterstützt",
+                "partial" => "Teilweise unterstützt",
+                _ => null,
+            },
+            ReviewPercent = common.GetLong("review_percentage") is > 0 and <= 100 and var percent ? (int)percent : null,
+            Metascore = common.GetLong("metacritic_score") is > 0 and <= 100 and var score ? (int)score : null,
+        };
+    }
+
+    private static string? ReadCompanies(VdfNode common, string role)
+    {
+        var names = common["associations"]?.Children
+            .Where(a => a.Value.GetString("type") == role)
+            .Select(a => a.Value.GetString("name"))
             .OfType<string>()
-            .ToList();
-        return new SteamAppDetails(common?.GetString("type"), covers);
+            .Distinct()
+            .ToList() ?? [];
+        return names.Count > 0 ? string.Join(", ", names) : null;
     }
 
     private static string[] ReadKeyTable(BinaryReader reader)

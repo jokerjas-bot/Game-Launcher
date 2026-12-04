@@ -47,6 +47,12 @@ public class SteamAppInfoTests
         var details = Assert.Single(result).Value;
         Assert.Equal("Tool", details.Type);
         Assert.Equal(["abc/library_capsule_2x.jpg", "abc/library_capsule.jpg"], details.CoverPaths);
+        Assert.Equal("Studio", details.Info.Developer);
+        Assert.Null(details.Info.Publisher);
+        Assert.Equal(2021, details.Info.ReleaseDate!.Value.Year);
+        Assert.Equal(["Abenteuer"], details.Info.Genres);
+        Assert.Equal(["Koop"], details.Info.Modes);
+        Assert.Equal(93, details.Info.ReviewPercent);
     }
 
     [Fact]
@@ -90,6 +96,20 @@ public class SteamAppInfoTests
             w.Write((byte)2); Key(w, "appid"); w.Write((int)appId);
             Open(w, "common");
             w.Write((byte)1); Key(w, "type"); WriteText(w, type);
+            w.Write((byte)2); Key(w, "steam_release_date"); w.Write(1612224000);
+            w.Write((byte)2); Key(w, "review_percentage"); w.Write(93);
+            Open(w, "associations");
+            Open(w, "0");
+            w.Write((byte)1); Key(w, "type"); WriteText(w, "developer");
+            w.Write((byte)1); Key(w, "name"); WriteText(w, "Studio");
+            w.Write(new byte[] { 8, 8 });
+            Open(w, "genres");
+            w.Write((byte)2); Key(w, "0"); w.Write(25);
+            w.Write((byte)2); Key(w, "1"); w.Write(9999);
+            w.Write((byte)8);
+            Open(w, "category");
+            w.Write((byte)2); Key(w, "category_9"); w.Write(1);
+            w.Write((byte)8);
             Open(w, "library_assets_full");
             Open(w, "library_capsule");
             foreach (var (name, file) in new[] { ("image", "abc/library_capsule.jpg"), ("image2x", "abc/library_capsule_2x.jpg") })
@@ -184,6 +204,22 @@ public sealed class SteamLibraryTests : IDisposable
 
         Assert.Equal(["library_600x900.jpg", "library_capsule.jpg"], game.LocalCovers.Select(Path.GetFileName));
         Assert.All(game.RemoteCovers, uri => Assert.Equal("https", uri.Scheme));
+    }
+
+    [Fact]
+    public void LiestGroesseSpielzeitUndHintergrund()
+    {
+        AddGame(_steam, 1, "Spiel", "Eins", flags: 4);
+        _steam.Write("appcache/librarycache/1/hash/library_hero.jpg", "x");
+        _steam.Write("userdata/123/config/localconfig.vdf", """
+            "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "1" { "Playtime" "90" } "2" { "LastPlayed" "5" } } } } } }
+            """);
+
+        var info = Assert.Single(Read()).Info;
+
+        Assert.Equal(TimeSpan.FromMinutes(90), info.StorePlaytime);
+        Assert.Equal("library_hero.jpg", Path.GetFileName(Assert.Single(info.LocalBackgrounds)));
+        Assert.Single(info.RemoteBackgrounds);
     }
 
     [Fact]

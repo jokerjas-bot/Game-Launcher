@@ -61,6 +61,25 @@ internal sealed class FakeDesktop : IDesktop
 
     public void OpenFolder(string path) => OpenedFolders.Add(path);
 
+    public List<int> ClosedProcesses { get; } = [];
+
+    /// <summary>Wie viele Fenster auf die Bitte zum Schließen reagieren.</summary>
+    public int WindowCount { get; set; } = 1;
+
+    public List<int> TerminatedProcesses { get; } = [];
+
+    public int CloseWindows(IReadOnlyCollection<int> processIds)
+    {
+        ClosedProcesses.AddRange(processIds);
+        return WindowCount;
+    }
+
+    public bool Terminate(IReadOnlyCollection<int> processIds)
+    {
+        TerminatedProcesses.AddRange(processIds);
+        return true;
+    }
+
     public void OpenWebsite(string address) => throw new InvalidOperationException("Tests öffnen keinen Browser");
 }
 
@@ -97,6 +116,8 @@ internal sealed class FakeProvider(string id, params string[] titles) : IStorePr
     }
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => Running.Contains(game.Title);
+
+    public bool CanStop { get; set; } = true;
 
     public bool CanOpenInClient => true;
 

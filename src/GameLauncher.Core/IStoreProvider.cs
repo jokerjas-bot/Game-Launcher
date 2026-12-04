@@ -29,6 +29,9 @@ public interface IStoreProvider
     /// <summary>Ob das Spiel gerade läuft. Muss schnell sein, da regelmäßig aufgerufen.</summary>
     bool IsRunning(Game game, ProcessSnapshot processes);
 
+    /// <summary>Ob der Launcher Spiele dieses Stores beenden darf.</summary>
+    bool CanStop => true;
+
     /// <summary>Ob es einen Store-Client gibt, der sich für Updates oder Deinstallation öffnen lässt.</summary>
     bool CanOpenInClient => false;
 

@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using GameLauncher.App.Imaging;
 using GameLauncher.App.Services;
@@ -19,8 +20,12 @@ public partial class MainWindow : Window
     private const string MaximizeGlyph = "";
     private const string RestoreGlyph = "";
 
+    private static readonly Duration GrowDuration = TimeSpan.FromMilliseconds(220);
+
     private readonly MainViewModel _viewModel;
     private readonly LauncherSettings _settings;
+    private GameTileViewModel? _pressedTile;
+    private bool _hadDialog;
 
     public MainWindow(MainViewModel viewModel, LauncherSettings settings)
     {
@@ -112,6 +117,14 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.Dialog))
         {
+            if (_viewModel.Dialog is GameDetailsViewModel details && !_hadDialog)
+            {
+                // Erst nach der Anordnung steht fest, wie groß die Ansicht wird.
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => GrowFromTile(details.Tile));
+            }
+
+            _hadDialog = _viewModel.HasDialog;
+
             // Erst nach dem Aufbau des Dialogs gibt es etwas, das den Tastaturfokus bekommen kann.
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
@@ -127,19 +140,48 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Lässt die große Ansicht sichtbar aus der angeklickten Kachel herauswachsen.</summary>
+    private void GrowFromTile(GameTileViewModel tile)
+    {
+        if (!SystemParameters.ClientAreaAnimation || DialogFrame.ActualWidth <= 0
+            || GameList.ItemContainerGenerator.ContainerFromItem(tile) is not ListBoxItem { IsVisible: true } item)
+        {
+            return;
+        }
+
+        var start = item.TranslatePoint(new Point(item.ActualWidth / 2, item.ActualHeight / 2), Root);
+        var end = DialogFrame.TranslatePoint(new Point(DialogFrame.ActualWidth / 2, DialogFrame.ActualHeight / 2), Root);
+        var scale = new ScaleTransform();
+        var move = new TranslateTransform();
+        DialogFrame.RenderTransformOrigin = new Point(0.5, 0.5);
+        DialogFrame.RenderTransform = new TransformGroup { Children = { scale, move } };
+
+        Animate(scale, ScaleTransform.ScaleXProperty, item.ActualWidth / DialogFrame.ActualWidth, 1);
+        Animate(scale, ScaleTransform.ScaleYProperty, item.ActualHeight / DialogFrame.ActualHeight, 1);
+        Animate(move, TranslateTransform.XProperty, start.X - end.X, 0);
+        Animate(move, TranslateTransform.YProperty, start.Y - end.Y, 0);
+        DialogFrame.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, GrowDuration));
+
+        static void Animate(Animatable target, DependencyProperty property, double from, double to) => target.BeginAnimation(
+            property, new DoubleAnimation(from, to, GrowDuration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+    }
+
     private void OnDialogBackgroundClick(object sender, MouseButtonEventArgs e)
     {
-        if (!DialogFrame.IsMouseOver)
+        // Der zweite Klick eines Doppelklicks auf eine Kachel landet schon hier und darf nichts schließen.
+        if (e.ClickCount == 1 && !DialogFrame.IsMouseOver)
         {
             _viewModel.CloseDialogCommand.Execute(null);
         }
     }
 
-    private void OnTileButtonClick(object sender, RoutedEventArgs e)
+    /// <summary>Die "…"-Knöpfe auf der Kachel und in der großen Ansicht öffnen dasselbe Menü wie ein Rechtsklick.</summary>
+    private void OnMenuButtonClick(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is Button { Tag: "Menu" } button && FindParent<ListBoxItem>(button) is { ContextMenu: { } menu } item)
+        if (e.OriginalSource is Button { Tag: "Menu" } button
+            && (button.ContextMenu ?? FindParent<ListBoxItem>(button)?.ContextMenu) is { } menu)
         {
-            menu.PlacementTarget = item;
+            menu.PlacementTarget = button;
             menu.Placement = PlacementMode.MousePoint;
             menu.IsOpen = true;
         }
@@ -149,21 +191,29 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Enter && GameList.SelectedItem is GameTileViewModel tile)
         {
-            _viewModel.PlayCommand.Execute(tile);
+            _viewModel.ShowDetailsCommand.Execute(tile);
             e.Handled = true;
         }
     }
 
-    private void OnGameListDoubleClick(object sender, MouseButtonEventArgs e)
+    private void OnGameListMouseDown(object sender, MouseButtonEventArgs e) => _pressedTile = FindClickedTile(e);
+
+    /// <summary>Wie bei einem Knopf zählt der Klick nur, wenn auf derselben Kachel gedrückt und losgelassen wurde.</summary>
+    private void OnGameListMouseUp(object sender, MouseButtonEventArgs e)
     {
-        // Doppelklicks auf leere Flächen oder auf den Startknopf dürfen kein (weiteres) Spiel starten.
-        if (e.ChangedButton == MouseButton.Left && e.OriginalSource is DependencyObject source
-            && FindParent<Button>(source) is null
-            && FindParent<ListBoxItem>(source) is { DataContext: GameTileViewModel tile })
+        if (_pressedTile is { } tile && FindClickedTile(e) == tile)
         {
-            _viewModel.PlayCommand.Execute(tile);
+            _viewModel.ShowDetailsCommand.Execute(tile);
         }
+
+        _pressedTile = null;
     }
+
+    /// <summary>Die Knöpfe auf der Kachel haben ihre eigene Aufgabe und zählen nicht.</summary>
+    private static GameTileViewModel? FindClickedTile(MouseButtonEventArgs e) =>
+        e.OriginalSource is DependencyObject source && FindParent<Button>(source) is null
+            ? FindParent<ListBoxItem>(source)?.DataContext as GameTileViewModel
+            : null;
 
     private void OnMinimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 

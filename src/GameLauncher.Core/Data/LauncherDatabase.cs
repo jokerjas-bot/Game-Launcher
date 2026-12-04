@@ -14,6 +14,12 @@ public sealed record ManualGame(string Id, string Title, string ExecutablePath, 
 /// <summary>Gesamte erfasste Spielzeit eines Spiels.</summary>
 public sealed record PlaytimeTotal(TimeSpan Total, DateTimeOffset LastPlayed);
 
+/// <summary>Eine erfasste Sitzung.</summary>
+public sealed record PlaySession(DateTimeOffset StartedAt, DateTimeOffset EndedAt)
+{
+    public TimeSpan Duration => EndedAt - StartedAt;
+}
+
 /// <summary>
 /// Lokale SQLite-Datenbank. Alle Zugriffe sind kurz und laufen nacheinander über eine Verbindung,
 /// sie dürfen also von jedem Thread kommen.
@@ -139,6 +145,12 @@ public sealed class LauncherDatabase : IDisposable
         r => (Key: r.GetString(0), Total: new PlaytimeTotal(
             TimeSpan.FromSeconds(r.GetInt64(1)), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(2)))))
         .ToDictionary(row => row.Key, row => row.Total);
+
+    /// <summary>Alle Sitzungen eines Spiels, neueste zuerst.</summary>
+    public IReadOnlyList<PlaySession> LoadSessions(string gameKey) => Query(
+        "SELECT started_at, ended_at FROM sessions WHERE game_key = $key ORDER BY started_at DESC",
+        r => new PlaySession(DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(0)), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(1))),
+        ("$key", gameKey));
 
     public IReadOnlyList<ManualGame> LoadManualGames() => Query(
         "SELECT id, title, executable, arguments FROM manual_games",

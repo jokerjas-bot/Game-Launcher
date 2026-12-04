@@ -38,6 +38,7 @@ public sealed class LibraryService(IReadOnlyList<IStoreProvider> providers)
             {
                 LocalCovers = [.. game.LocalCovers, .. starter.LocalCovers],
                 RemoteCovers = [.. game.RemoteCovers, .. starter.RemoteCovers],
+                Info = game.Info.CompletedBy(starter.Info),
                 LastPlayed = Nullable.Compare(game.LastPlayed, starter.LastPlayed) >= 0 ? game.LastPlayed : starter.LastPlayed,
             }));
     }

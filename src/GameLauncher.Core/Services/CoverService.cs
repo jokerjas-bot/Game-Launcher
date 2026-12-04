@@ -44,6 +44,27 @@ public sealed class CoverService(HttpClient http, string cacheDirectory)
         return null;
     }
 
+    /// <summary>Hintergrundbild für die große Spielansicht: vom PC oder einmalig vom Store geladen.</summary>
+    public async Task<string?> GetBackgroundAsync(Game game, CancellationToken cancellationToken = default)
+    {
+        if (game.Info.LocalBackgrounds.FirstOrDefault(File.Exists) is { } local)
+        {
+            return local;
+        }
+
+        foreach (var uri in game.Info.RemoteBackgrounds)
+        {
+            var cached = CachePath(game, uri);
+            if (File.Exists(cached)
+                || await TryDownloadAsync(game, uri, cached, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return cached;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Legt ein bei SteamGridDB gefundenes Cover als automatisches Cover des Spiels ab.</summary>
     public Task<string?> DownloadAutomaticAsync(Game game, GridCover cover, CancellationToken cancellationToken = default) =>
         TryDownloadAsync(game, cover.Image, CachePath(game, AutomaticAddress), cancellationToken);

@@ -17,6 +17,12 @@ public interface IDesktop
 
     void OpenWebsite(string address);
 
+    /// <summary>Bittet die Fenster dieser Prozesse, sich zu schließen. Liefert die Anzahl der erreichten Fenster.</summary>
+    int CloseWindows(IReadOnlyCollection<int> processIds);
+
+    /// <summary>Beendet die Prozesse sofort. Liefert false, wenn Windows das nicht erlaubt.</summary>
+    bool Terminate(IReadOnlyCollection<int> processIds);
+
     /// <summary>Ob der Launcher mit Windows startet.</summary>
     bool StartsWithWindows { get; set; }
 }
@@ -44,6 +50,10 @@ public sealed class Desktop : IDesktop
     }
 
     public void OpenWebsite(string address) => Open(address);
+
+    public int CloseWindows(IReadOnlyCollection<int> processIds) => GameProcesses.CloseWindows(processIds);
+
+    public bool Terminate(IReadOnlyCollection<int> processIds) => GameProcesses.Terminate(processIds);
 
     /// <summary>Gilt nur für diese Programmdatei: Nach dem Verschieben des Launchers zeigt der Schalter ehrlich "aus".</summary>
     public bool StartsWithWindows

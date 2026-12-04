@@ -28,8 +28,8 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
-    /// <summary>Kürzerer Abstand, solange auf einen Spielstart gewartet wird.</summary>
-    private static readonly TimeSpan LaunchPollInterval = TimeSpan.FromSeconds(2);
+    /// <summary>Kürzerer Abstand, solange auf den Start oder das Ende eines Spiels gewartet wird.</summary>
+    private static readonly TimeSpan ShortPollInterval = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan InfoDuration = TimeSpan.FromSeconds(5);
 
@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _messageTimer;
     private bool _isPolling;
     private bool _isWindowVisible;
+    private GameDetailsViewModel? _openDetails;
 
     [ObservableProperty]
     private string _searchText = "";
@@ -145,6 +146,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        _openDetails = null;
         Dialog = null;
         foreach (var tile in _tiles)
         {
@@ -186,8 +188,23 @@ public sealed partial class MainViewModel : ObservableObject
         Message = null;
     }
 
+    /// <summary>Ein aus der Spielansicht geöffneter Dialog führt beim Schließen dorthin zurück.</summary>
     [RelayCommand]
-    private void CloseDialog() => Dialog = null;
+    private void CloseDialog()
+    {
+        if (Dialog is GameDetailsViewModel)
+        {
+            _openDetails = null;
+        }
+
+        Dialog = _openDetails;
+    }
+
+    private void OpenDialog(object dialog)
+    {
+        _openDetails = dialog as GameDetailsViewModel ?? _openDetails;
+        Dialog = dialog;
+    }
 
     partial void OnSearchTextChanged(string value) => RefreshView();
 
@@ -287,10 +304,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (running.Contains(tile.Game.Key))
             {
-                tile.State = PlayState.Running;
                 tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
+                if (tile.State != PlayState.Stopping)
+                {
+                    tile.State = PlayState.Running;
+                }
+                else if (DateTime.UtcNow - tile.StoppingSince > StopGracePeriod)
+                {
+                    OfferForcedStop(tile, "Vielleicht wartet es noch auf eine Antwort von dir.");
+                }
             }
-            else if (tile.State == PlayState.Running)
+            else if (tile.State is PlayState.Running or PlayState.Stopping)
             {
                 tile.State = PlayState.Idle;
                 tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
@@ -312,7 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void UpdatePollInterval()
     {
-        var interval = _tiles.Any(t => t.State == PlayState.Launching) ? LaunchPollInterval : PollInterval;
+        var interval = _tiles.Any(t => t.State is PlayState.Launching or PlayState.Stopping) ? ShortPollInterval : PollInterval;
         if (_pollTimer.Interval != interval)
         {
             _pollTimer.Interval = interval;

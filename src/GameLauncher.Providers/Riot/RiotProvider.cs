@@ -35,6 +35,12 @@ public sealed class RiotProvider : IStoreProvider
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => processes.IsRunning(game);
 
+    /// <summary>
+    /// Der Cheat-Schutz Vanguard soll nie einen Zugriff von außen auf das Spiel sehen,
+    /// auch keinen harmlosen. Riot-Spiele beendet der Nutzer deshalb im Spiel selbst.
+    /// </summary>
+    public bool CanStop => false;
+
     public bool CanOpenInClient => true;
 
     public void OpenInClient(Game game) => StartClient([]);

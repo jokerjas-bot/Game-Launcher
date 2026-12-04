@@ -17,7 +17,7 @@
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
     </Window.InputBindings>
 
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" ButtonBase.Click="OnMenuButtonClick">
         <Grid.RowDefinitions>
             <RowDefinition Height="72" />
             <RowDefinition Height="*" />
@@ -180,7 +180,7 @@
                  Background="Transparent" BorderThickness="0" Padding="28,8,16,28" FocusVisualStyle="{x:Null}"
                  ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  KeyboardNavigation.DirectionalNavigation="Contained" KeyDown="OnGameListKeyDown"
-                 MouseDoubleClick="OnGameListDoubleClick" ButtonBase.Click="OnTileButtonClick" AutomationProperties.Name="Spiele">
+                 PreviewMouseLeftButtonDown="OnGameListMouseDown" PreviewMouseLeftButtonUp="OnGameListMouseUp" AutomationProperties.Name="Spiele">
             <ListBox.Style>
                 <Style TargetType="ListBox">
                     <Style.Triggers>

@@ -13,6 +13,7 @@ public enum PlayState
     Idle,
     Launching,
     Running,
+    Stopping,
 }
 
 /// <summary>Eine Kachel der Bibliothek.</summary>
@@ -46,7 +47,8 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     private ImageSource? _icon;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Subtitle), nameof(PlayLabel), nameof(CanPlay), nameof(ShowUpdateBadge))]
+    [NotifyPropertyChangedFor(nameof(Subtitle), nameof(PlayLabel), nameof(MenuLabel), nameof(ShowUpdateBadge))]
+    [NotifyPropertyChangedFor(nameof(CanPlay), nameof(CanStop), nameof(CanPlayOrStop))]
     private PlayState _state;
 
     /// <summary>Zugriff des Kachelmenüs auf die Befehle.</summary>
@@ -55,9 +57,18 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     /// <summary>Zeitpunkt des letzten Startbefehls, um einen erfolglosen Start zu erkennen.</summary>
     public DateTime LaunchedAt { get; set; }
 
+    /// <summary>Zeitpunkt der Aufforderung zum Beenden.</summary>
+    public DateTime StoppingSince { get; set; }
+
     public string Title => Game.Title;
 
+    public string StoreName => Owner.StoreNameOf(Game);
+
     public bool CanPlay => State == PlayState.Idle;
+
+    public bool CanStop => State == PlayState.Running && Owner.CanStopGame(Game);
+
+    public bool CanPlayOrStop => CanPlay || CanStop;
 
     public bool ShowUpdateBadge => Game.UpdatePending && State == PlayState.Idle;
 
@@ -80,19 +91,36 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     public DateTimeOffset? LastPlayed =>
         Nullable.Compare(Game.LastPlayed, Playtime?.LastPlayed) >= 0 ? Game.LastPlayed : Playtime?.LastPlayed;
 
+    /// <summary>
+    /// Der höhere Wert aus Store-Angabe und eigener Erfassung. Der Store kennt auch die Zeit vor dem Launcher
+    /// und zählt dieselben Sitzungen mit, deshalb wird nicht addiert.
+    /// </summary>
+    public TimeSpan? TotalPlaytime =>
+        Nullable.Compare(Game.Info.StorePlaytime, Playtime?.Total) >= 0 ? Game.Info.StorePlaytime : Playtime?.Total;
+
     public string PlayLabel => State switch
     {
         PlayState.Launching => "STARTET …",
-        PlayState.Running => "LÄUFT",
+        PlayState.Running => CanStop ? "BEENDEN" : "LÄUFT",
+        PlayState.Stopping => "ENDET …",
         _ => "SPIELEN",
+    };
+
+    public string MenuLabel => State switch
+    {
+        PlayState.Launching => "Wird gestartet …",
+        PlayState.Running => CanStop ? "Spiel beenden …" : "Läuft gerade",
+        PlayState.Stopping => "Wird beendet …",
+        _ => "Spielen",
     };
 
     public string Subtitle => State switch
     {
         PlayState.Launching => "Wird gestartet …",
-        PlayState.Running when Playtime is { } playtime => $"Läuft gerade · {PlayedText.Duration(playtime.Total)}",
+        PlayState.Stopping => "Wird beendet …",
+        PlayState.Running when TotalPlaytime is { } playtime => $"Läuft gerade · {PlayedText.Duration(playtime)}",
         PlayState.Running => "Läuft gerade",
-        _ => PlayedText.Summary(LastPlayed, Playtime, DateTime.Now),
+        _ => PlayedText.Summary(LastPlayed, TotalPlaytime, DateTime.Now),
     };
 
     /// <summary>Zeigt sofort das vorhandene Cover und ersetzt es bei Bedarf durch eine schärfere Fassung.</summary>
