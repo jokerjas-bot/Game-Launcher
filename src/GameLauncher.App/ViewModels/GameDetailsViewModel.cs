@@ -97,6 +97,8 @@ public sealed partial class GameDetailsViewModel : ObservableObject
         }
         catch (IOException e)
         {
+            _installSize = 0;
+            UpdateFacts();
             Log.Info($"Größe von {Tile.Title} nicht messbar: {e.Message}");
         }
     }
@@ -154,7 +156,14 @@ public sealed partial class GameDetailsViewModel : ObservableObject
         }.OfType<string>()));
         Add("Erschienen", info.ReleaseDate?.LocalDateTime.ToString("d. MMMM yyyy", German));
         Add("Publisher", info.Publisher == info.Developer ? null : info.Publisher);
-        Add("Größe", _installSize is > 0 and var size ? FormatSize(size) : null);
+
+        // Der Platzhalter verhindert, dass die Ansicht beim Eintreffen der Größe um eine Zeile wächst.
+        Add("Größe", _installSize switch
+        {
+            > 0 and var size => FormatSize(size),
+            null when !Tile.IsManual => "Wird ermittelt …",
+            _ => null,
+        });
         Add("Installiert über", Tile.IsManual ? null : Tile.StoreName);
         Add("Ordner", Tile.Game.InstallDirectory);
         Facts = facts;

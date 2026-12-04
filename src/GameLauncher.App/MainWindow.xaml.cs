@@ -119,7 +119,10 @@ public partial class MainWindow : Window
         {
             if (_viewModel.Dialog is GameDetailsViewModel details && !_hadDialog)
             {
-                // Erst nach der Anordnung steht fest, wie groß die Ansicht wird.
+                // Erst nach der Anordnung steht fest, wie groß die Ansicht wird. Bis dahin bleibt sie unsichtbar,
+                // sonst erschiene sie ein Bild lang in voller Größe, bevor sie aus der Kachel wächst.
+                DialogFrame.BeginAnimation(OpacityProperty, null);
+                DialogFrame.Opacity = 0;
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => GrowFromTile(details.Tile));
             }
 
@@ -143,6 +146,7 @@ public partial class MainWindow : Window
     /// <summary>Lässt die große Ansicht sichtbar aus der angeklickten Kachel herauswachsen.</summary>
     private void GrowFromTile(GameTileViewModel tile)
     {
+        DialogFrame.Opacity = 1;
         if (!SystemParameters.ClientAreaAnimation || DialogFrame.ActualWidth <= 0
             || GameList.ItemContainerGenerator.ContainerFromItem(tile) is not ListBoxItem { IsVisible: true } item)
         {
@@ -160,7 +164,19 @@ public partial class MainWindow : Window
         Animate(scale, ScaleTransform.ScaleYProperty, item.ActualHeight / DialogFrame.ActualHeight, 1);
         Animate(move, TranslateTransform.XProperty, start.X - end.X, 0);
         Animate(move, TranslateTransform.YProperty, start.Y - end.Y, 0);
-        DialogFrame.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, GrowDuration));
+
+        // Während der Bewegung wird ein fertiges Bild skaliert, statt jeden Text in jeder Größe neu zu zeichnen.
+        var cache = new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX);
+        DialogFrame.CacheMode = cache;
+        var fade = new DoubleAnimation(0.2, 1, GrowDuration);
+        fade.Completed += (_, _) =>
+        {
+            if (DialogFrame.CacheMode == cache)
+            {
+                DialogFrame.CacheMode = null;
+            }
+        };
+        DialogFrame.BeginAnimation(OpacityProperty, fade);
 
         static void Animate(Animatable target, DependencyProperty property, double from, double to) => target.BeginAnimation(
             property, new DoubleAnimation(from, to, GrowDuration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
