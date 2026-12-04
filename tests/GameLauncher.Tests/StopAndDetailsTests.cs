@@ -86,6 +86,22 @@ public sealed class StopAndDetailsTests : DatabaseTest
     }
 
     [Fact]
+    public void ZeigtWennImClientNochEinKlickNoetigIst() => UiThread.Run(async () =>
+    {
+        var store = new FakeProvider("Store", "Testspiel") { LaunchHint = "Im Client klicken" };
+        var http = new HttpClient(new FakeHandler(_ => (System.Net.HttpStatusCode.NotFound, [])));
+        var model = new MainViewModel(new LauncherServices(
+            new LibraryService([store]), new CoverService(http, Path.Combine(Folder, "Cover")), new SteamGridDbClient(http, () => null),
+            Database, new PlaytimeTracker(Database), new LauncherSettings(Database), _desktop));
+        await model.RefreshCommand.ExecuteAsync(null);
+        var tile = model.Games.Cast<GameTileViewModel>().Single();
+
+        await model.PlayCommand.ExecuteAsync(tile);
+
+        Assert.Equal("Im Client klicken", tile.Subtitle);
+    });
+
+    [Fact]
     public void ErzwungenesBeendenBeendetDenProzess()
     {
         StartGame();

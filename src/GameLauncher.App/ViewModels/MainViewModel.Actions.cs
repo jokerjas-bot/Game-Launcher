@@ -22,6 +22,8 @@ public sealed partial class MainViewModel
         await details.LoadAsync();
     }
 
+    public string? LaunchHintFor(Game game) => _services.Library.ProviderFor(game).LaunchHint;
+
     public bool CanOpenInClient(Game game) => _services.Library.ProviderFor(game).CanOpenInClient;
 
     [RelayCommand(AllowConcurrentExecutions = true)]

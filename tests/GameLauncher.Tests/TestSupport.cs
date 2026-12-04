@@ -117,6 +117,8 @@ internal sealed class FakeProvider(string id, params string[] titles) : IStorePr
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => Running.Contains(game.Title);
 
+    public string? LaunchHint { get; init; }
+
     public bool CanStop { get; set; } = true;
 
     public bool CanOpenInClient => true;

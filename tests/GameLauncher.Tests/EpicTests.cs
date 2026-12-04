@@ -126,6 +126,13 @@ public sealed class EpicLibraryTests : IDisposable
         "com.epicgames.launcher://apps/ns%3Aitem%3ASugar?action=launch&silent=true",
         EpicProvider.BuildLaunchUri("ns:item:Sugar"));
 
+    [Fact]
+    public void ClientLinkZeigtDirektDasSpiel()
+    {
+        Assert.Equal("com.epicgames.launcher://library?namespace=ns&catalogItemId=item&appName=Sugar", EpicProvider.BuildLibraryUri("ns:item:Sugar"));
+        Assert.Equal("com.epicgames.launcher://library", EpicProvider.BuildLibraryUri("Sugar"));
+    }
+
     private IReadOnlyList<Game> Read() => new EpicLibrary(_modern.Path, _legacy.Path).ReadGames();
 
     private void WriteJournal(params string[] lines) =>

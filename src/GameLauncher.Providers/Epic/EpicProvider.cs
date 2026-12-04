@@ -47,12 +47,12 @@ public sealed class EpicProvider : IStoreProvider
 
     public bool CanOpenInClient => true;
 
-    /// <summary>Epic kennt keinen Link auf ein einzelnes installiertes Spiel, deshalb öffnet sich die Bibliothek.</summary>
+    /// <summary>Der neue Epic Launcher zeigt direkt das Spiel, der alte kennt nur einen Link auf die Bibliothek.</summary>
     public void OpenInClient(Game game)
     {
         _clientStarted = false; // Der Nutzer arbeitet jetzt selbst mit Epic, also nicht mehr automatisch schließen.
         OpenLink(EpicLibrary.UsesModernLauncher(FindModernData())
-            ? "com.epicgames.launcher://library"
+            ? BuildLibraryUri(game.StoreId)
             : "com.epicgames.launcher://store/library");
     }
 
@@ -85,6 +85,13 @@ public sealed class EpicProvider : IStoreProvider
     /// <param name="storeId">Namespace, Artikel und App-Name, durch Doppelpunkte getrennt.</param>
     public static string BuildLaunchUri(string storeId) =>
         $"com.epicgames.launcher://apps/{Uri.EscapeDataString(storeId)}?action=launch&silent=true";
+
+    /// <summary>Öffnet die Bibliothek mit der Detailansicht dieses Spiels. Das Format stammt aus dem Epic Launcher selbst.</summary>
+    /// <param name="storeId">Namespace, Artikel und App-Name, durch Doppelpunkte getrennt.</param>
+    public static string BuildLibraryUri(string storeId) => storeId.Split(':') is [var space, var item, var app]
+        ? "com.epicgames.launcher://library"
+          + $"?namespace={Uri.EscapeDataString(space)}&catalogItemId={Uri.EscapeDataString(item)}&appName={Uri.EscapeDataString(app)}"
+        : "com.epicgames.launcher://library";
 
     /// <summary>Beim neuen Launcher steht der Datenordner im Benutzerzweig der Registry.</summary>
     private static string FindModernData() =>

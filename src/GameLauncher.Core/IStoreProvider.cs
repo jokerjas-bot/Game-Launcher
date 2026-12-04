@@ -26,6 +26,9 @@ public interface IStoreProvider
     /// <exception cref="LaunchException">Mit einer für den Nutzer lesbaren Meldung.</exception>
     Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Was der Nutzer nach dem Startbefehl noch selbst tun muss, oder null, wenn das Spiel von allein startet.</summary>
+    string? LaunchHint => null;
+
     /// <summary>Ob das Spiel gerade läuft. Muss schnell sein, da regelmäßig aufgerufen.</summary>
     bool IsRunning(Game game, ProcessSnapshot processes);
 

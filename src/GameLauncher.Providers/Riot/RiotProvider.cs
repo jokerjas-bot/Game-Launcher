@@ -28,10 +28,17 @@ public sealed class RiotProvider : IStoreProvider
     public Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         var arguments = BuildLaunchArguments(game.StoreId);
-        progress?.Report($"{game.Title} startet über den Riot Client …");
+        progress?.Report($"Der Riot Client öffnet sich. Klick dort auf „Play“, um {game.Title} zu starten.");
         StartClient(arguments);
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Riot hat den automatischen Start serverseitig abgeschaltet (Schalter "autoLaunch.disabled" im Protokoll des
+    /// Clients). Der Startbefehl öffnet seitdem nur noch die Seite des Spiels, auch über Riots eigene Verknüpfung.
+    /// Den Klick nachzuahmen kommt wegen Vanguard nicht infrage.
+    /// </summary>
+    public string? LaunchHint => "Im Riot Client auf „Play“ klicken";
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => processes.IsRunning(game);
 

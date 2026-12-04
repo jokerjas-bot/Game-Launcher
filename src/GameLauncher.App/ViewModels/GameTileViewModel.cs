@@ -116,7 +116,7 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
 
     public string Subtitle => State switch
     {
-        PlayState.Launching => "Wird gestartet …",
+        PlayState.Launching => Owner.LaunchHintFor(Game) ?? "Wird gestartet …",
         PlayState.Stopping => "Wird beendet …",
         PlayState.Running when TotalPlaytime is { } playtime => $"Läuft gerade · {PlayedText.Duration(playtime)}",
         PlayState.Running => "Läuft gerade",
