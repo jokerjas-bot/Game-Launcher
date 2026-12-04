@@ -1,10 +1,13 @@
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 
 namespace GameLauncher.App.Services;
+
+/// <summary>Eintrag im Menü des Symbols. Ohne Aktion ist es eine Trennlinie.</summary>
+public sealed record TrayMenuItem(string Text, Action? Action, bool IsEnabled = true)
+{
+    public static TrayMenuItem Separator { get; } = new("", null);
+}
 
 /// <summary>Symbol im Infobereich der Taskleiste.</summary>
 public sealed class TrayIcon : IDisposable
@@ -23,19 +26,24 @@ public sealed class TrayIcon : IDisposable
     private const uint HasTip = 0x4;
     private const uint HasInfo = 0x10;
 
+    private const uint MenuSeparator = 0x800; // MF_SEPARATOR
+    private const uint MenuGrayed = 0x1; // MF_GRAYED
+    private const uint ReturnChoice = 0x0182; // TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON
+
     private const int SmallIconWidth = 49; // SM_CXSMICON
 
     private readonly HwndSource _window;
     private readonly uint _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
-    private readonly Func<ContextMenu> _createMenu;
+    private readonly Func<IReadOnlyList<TrayMenuItem>> _createMenu;
     private readonly string _tip;
     private readonly IntPtr _icon;
 
-    public TrayIcon(string tip, Func<ContextMenu> createMenu)
+    public TrayIcon(string tip, Func<IReadOnlyList<TrayMenuItem>> createMenu)
     {
         _tip = tip;
         _createMenu = createMenu;
         _icon = LoadIcon();
+        UseDarkMenus();
 
         // Unsichtbares Hilfsfenster, das die Klicks auf das Symbol empfängt.
         _window = new HwndSource(new HwndSourceParameters("GameLauncherTray") { WindowStyle = 0, Width = 0, Height = 0 });
@@ -96,17 +104,42 @@ public sealed class TrayIcon : IDisposable
         return IntPtr.Zero;
     }
 
+    /// <summary>
+    /// Zeigt ein echtes Windows-Menü. Ein WPF-Menü verliert die Maus und schließt sich sofort wieder,
+    /// sobald Windows das Feld mit den ausgeblendeten Symbolen zuklappt.
+    /// </summary>
     private void ShowMenu()
     {
-        var menu = _createMenu();
-        menu.Placement = PlacementMode.MousePoint;
+        var items = _createMenu();
+        var menu = CreatePopupMenu();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var flags = items[i].Action is null ? MenuSeparator : items[i].IsEnabled ? 0 : MenuGrayed;
+            AppendMenu(menu, flags, (nuint)(i + 1), items[i].Text.Replace("&", "&&"));
+        }
 
         // Ohne Vordergrundfenster schlösse sich das Menü nicht, wenn man daneben klickt.
         SetForegroundWindow(_window.Handle);
-        menu.IsOpen = true;
-        if (PresentationSource.FromVisual(menu) is HwndSource source)
+        GetCursorPos(out var position);
+        var choice = TrackPopupMenuEx(menu, ReturnChoice, position.X, position.Y, _window.Handle, IntPtr.Zero);
+        PostMessage(_window.Handle, 0, IntPtr.Zero, IntPtr.Zero); // Von Microsoft so vorgesehen, sonst klemmt das nächste Öffnen.
+        DestroyMenu(menu);
+
+        if (choice > 0 && items[choice - 1].Action is { } action)
         {
-            SetForegroundWindow(source.Handle);
+            _window.Dispatcher.BeginInvoke(action);
+        }
+    }
+
+    /// <summary>Dunkle Menüs wie im Explorer. Kennt Windows die Funktion nicht, bleiben sie hell.</summary>
+    private static void UseDarkMenus()
+    {
+        try
+        {
+            _ = SetPreferredAppMode(2); // immer dunkel
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
         }
     }
 
@@ -170,6 +203,38 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr window);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll", EntryPoint = "AppendMenuW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AppendMenu(IntPtr menu, uint flags, nuint id, string text);
+
+    [DllImport("user32.dll")]
+    private static extern int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr window, IntPtr parameters);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyMenu(IntPtr menu);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out Point position);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#135")]
+    private static extern int SetPreferredAppMode(int mode);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);

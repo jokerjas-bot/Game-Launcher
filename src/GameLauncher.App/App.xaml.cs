@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Net.Http;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
 using GameLauncher.App.Services;
 using GameLauncher.App.ViewModels;
@@ -165,33 +164,18 @@ public partial class App : Application
         Shutdown();
     }
 
-    private ContextMenu CreateTrayMenu()
+    private List<TrayMenuItem> CreateTrayMenu()
     {
-        var menu = new ContextMenu();
-        menu.Items.Add(CreateItem("Game Launcher öffnen", ShowWindow));
-        menu.Items.Add(new Separator());
+        var items = new List<TrayMenuItem> { new("Game Launcher öffnen", ShowWindow), TrayMenuItem.Separator };
         var recent = _viewModel!.RecentGames;
-        foreach (var tile in recent)
-        {
-            var item = CreateItem(tile.Title, () => _viewModel.PlayCommand.Execute(tile));
-            item.IsEnabled = tile.CanPlay;
-            menu.Items.Add(item);
-        }
-
+        items.AddRange(recent.Select(tile => new TrayMenuItem(tile.Title, () => _viewModel.PlayCommand.Execute(tile), tile.CanPlay)));
         if (recent.Count > 0)
         {
-            menu.Items.Add(new Separator());
+            items.Add(TrayMenuItem.Separator);
         }
 
-        menu.Items.Add(CreateItem("Beenden", Quit));
-        return menu;
-    }
-
-    private static MenuItem CreateItem(string header, Action action)
-    {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
+        items.Add(new("Beenden", Quit));
+        return items;
     }
 
     /// <summary>Ohne Fenster sind Fehlermeldungen nur über den Infobereich zu sehen.</summary>
