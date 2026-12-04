@@ -1,41 +1,64 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Data.Common;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using GameLauncher.Core;
+using GameLauncher.App.Services;
+using GameLauncher.Core.Data;
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
 
 namespace GameLauncher.App.ViewModels;
 
+/// <summary>Dienste, die das Hauptfenster braucht.</summary>
+public sealed record LauncherServices(
+    LibraryService Library,
+    CoverService Covers,
+    SteamGridDbClient SteamGridDb,
+    LauncherDatabase Database,
+    PlaytimeTracker Playtime,
+    LauncherSettings Settings,
+    IDesktop Desktop);
+
+/// <summary>Bibliothek mit Suche, Filtern und Spielstatus. Die Befehle der Kacheln stehen in MainViewModel.Actions.cs.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
-    private static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>Kürzerer Abstand, solange auf einen Spielstart gewartet wird.</summary>
+    private static readonly TimeSpan LaunchPollInterval = TimeSpan.FromSeconds(2);
+
     private static readonly TimeSpan InfoDuration = TimeSpan.FromSeconds(5);
 
     /// <summary>Danach gilt ein Start als abgebrochen, z. B. weil im Store-Client eine Rückfrage geschlossen wurde.</summary>
     private static readonly TimeSpan LaunchGracePeriod = TimeSpan.FromSeconds(90);
 
-    private readonly LibraryService _library;
-    private readonly CoverService _covers;
+    private readonly LauncherServices _services;
+    private readonly Dictionary<string, GameState> _savedStates;
+    private readonly ClientShutdownPolicy _clientShutdown = new();
     private readonly ObservableCollection<GameTileViewModel> _tiles = [];
     private readonly ListCollectionView _view;
-    private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _pollTimer;
     private readonly DispatcherTimer _messageTimer;
-    private bool _isCheckingStatus;
+    private bool _isPolling;
+    private bool _isWindowVisible;
 
     [ObservableProperty]
     private string _searchText = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SortByTitle))]
     private bool _sortByRecent;
 
     [ObservableProperty]
+    private bool _onlyFavorites;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFiltered))]
-    private bool _showSoftware;
+    private bool _showHidden;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFiltered))]
@@ -58,18 +81,25 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string? _emptyText;
 
-    public MainViewModel(LibraryService library, CoverService covers)
+    /// <summary>Geöffneter Dialog über der Bibliothek, z. B. die Einstellungen.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDialog))]
+    private object? _dialog;
+
+    public MainViewModel(LauncherServices services)
     {
-        _library = library;
-        _covers = covers;
-        StoreFilters = [new(null, "Alle Spiele"), .. library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
+        _services = services;
+        _savedStates = new Dictionary<string, GameState>(services.Database.LoadGameStates());
+        _sortByRecent = services.Settings.SortByRecent;
+        StoreFilters = [new(null, "Alle Spiele"), .. services.Library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
         _storeFilter = StoreFilters[0];
+
         _view = (ListCollectionView)CollectionViewSource.GetDefaultView(_tiles);
         _view.Filter = item => IsVisible((GameTileViewModel)item);
-        ApplySorting();
+        _view.CustomSort = Comparer<object>.Create((a, b) => Compare((GameTileViewModel)a, (GameTileViewModel)b));
 
-        _statusTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = StatusInterval };
-        _statusTimer.Tick += async (_, _) => await UpdatePlayStatesAsync();
+        _pollTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = PollInterval };
+        _pollTimer.Tick += async (_, _) => await PollAsync();
         _messageTimer = new DispatcherTimer { Interval = InfoDuration };
         _messageTimer.Tick += (_, _) => CloseMessage();
     }
@@ -79,22 +109,48 @@ public sealed partial class MainViewModel : ObservableObject
     public IReadOnlyList<StoreFilterOption> StoreFilters { get; }
 
     /// <summary>Ob die Anzeige vom Normalfall abweicht; hebt den Filterknopf hervor.</summary>
-    public bool IsFiltered => ShowSoftware || StoreFilter.ProviderId is not null;
+    public bool IsFiltered => ShowHidden || StoreFilter?.ProviderId is not null;
 
-    /// <summary>Im Hintergrund wird nichts abgefragt, damit der Launcher neben einem Spiel keine Leistung kostet.</summary>
-    public bool IsWindowVisible
+    public bool HasDialog => Dialog is not null;
+
+    public bool SortByTitle
     {
-        set
-        {
-            _statusTimer.IsEnabled = value;
-            if (value)
-            {
-                _ = UpdatePlayStatesAsync();
-            }
-        }
+        get => !SortByRecent;
+        set => SortByRecent = !value;
     }
 
+    /// <summary>Zuletzt gespielte sichtbare Spiele für das Menü im Infobereich.</summary>
+    public IReadOnlyList<GameTileViewModel> RecentGames =>
+        _tiles.Where(t => !t.IsHidden && t.LastPlayed is not null).OrderByDescending(t => t.LastPlayed).Take(5).ToList();
+
     private bool CanRefresh => !IsScanning;
+
+    /// <summary>Beginnt mit der Überwachung. Sie läuft auch ohne Fenster weiter, um Spielzeit zu erfassen.</summary>
+    public void StartMonitoring() => _pollTimer.Start();
+
+    /// <summary>Hält die Überwachung an und speichert laufende Sitzungen.</summary>
+    public void StopMonitoring()
+    {
+        _pollTimer.Stop();
+        _services.Playtime.Stop();
+    }
+
+    /// <summary>Cover belegen den meisten Speicher und werden nur für ein geöffnetes Fenster gehalten.</summary>
+    public async Task SetWindowVisibleAsync(bool isVisible)
+    {
+        _isWindowVisible = isVisible;
+        if (isVisible)
+        {
+            await LoadVisibleCoversAsync();
+            return;
+        }
+
+        Dialog = null;
+        foreach (var tile in _tiles)
+        {
+            tile.ReleaseCover();
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task RefreshAsync()
@@ -103,7 +159,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateSummary();
         try
         {
-            var result = await _library.ScanAsync();
+            var result = await _services.Library.ScanAsync();
             MergeGames(result.Games);
             if (result.FailedStores.Count > 0)
             {
@@ -116,31 +172,8 @@ public sealed partial class MainViewModel : ObservableObject
             UpdateSummary();
         }
 
-        await UpdatePlayStatesAsync();
-        await Task.WhenAll(_tiles.Select(t => t.LoadCoverAsync(_covers)).ToList());
-    }
-
-    [RelayCommand]
-    private async Task PlayAsync(GameTileViewModel? tile)
-    {
-        if (tile is not { CanPlay: true })
-        {
-            return;
-        }
-
-        tile.State = PlayState.Launching;
-        tile.LaunchedAt = DateTime.UtcNow;
-        try
-        {
-            await _library.ProviderFor(tile.Game).LaunchAsync(tile.Game, new Progress<string>(ShowInfo));
-            tile.LaunchedAt = DateTime.UtcNow;
-        }
-        catch (LaunchException e)
-        {
-            Log.Error($"Start von {tile.Title} fehlgeschlagen", e);
-            tile.State = PlayState.Idle;
-            ShowError(e.Message);
-        }
+        await PollAsync();
+        await LoadVisibleCoversAsync();
     }
 
     [RelayCommand]
@@ -153,9 +186,20 @@ public sealed partial class MainViewModel : ObservableObject
         Message = null;
     }
 
+    [RelayCommand]
+    private void CloseDialog() => Dialog = null;
+
     partial void OnSearchTextChanged(string value) => RefreshView();
 
-    partial void OnShowSoftwareChanged(bool value) => RefreshView();
+    partial void OnShowHiddenChanged(bool value) => RefreshView();
+
+    partial void OnOnlyFavoritesChanged(bool value) => RefreshView();
+
+    partial void OnSortByRecentChanged(bool value)
+    {
+        _services.Settings.SortByRecent = value;
+        RefreshView();
+    }
 
     /// <summary>Strg+Klick hebt in WPF die Auswahl auf; dann wieder alle Spiele zeigen.</summary>
     partial void OnStoreFilterChanged(StoreFilterOption value)
@@ -168,8 +212,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         RefreshView();
     }
-
-    partial void OnSortByRecentChanged(bool value) => ApplySorting();
 
     /// <summary>Vorhandene Kacheln bleiben erhalten, damit Cover und Auswahl beim Einlesen nicht flackern.</summary>
     private void MergeGames(IReadOnlyList<Game> games)
@@ -189,59 +231,145 @@ public sealed partial class MainViewModel : ObservableObject
             }
             else
             {
-                _tiles.Add(new GameTileViewModel(game));
+                _tiles.Add(new GameTileViewModel(game, this)
+                {
+                    UserState = _savedStates.GetValueOrDefault(game.Key) ?? new GameState(),
+                    Playtime = _services.Playtime.TotalOf(game.Key),
+                });
             }
         }
 
         _view.Refresh();
     }
 
-    private async Task UpdatePlayStatesAsync()
+    private async Task PollAsync()
     {
-        if (_isCheckingStatus)
+        if (_isPolling)
         {
             return;
         }
 
-        _isCheckingStatus = true;
+        _isPolling = true;
         try
         {
             var tiles = _tiles.ToList();
+            var launching = tiles.Where(t => t.State == PlayState.Launching).Select(t => t.Game.ProviderId).ToList();
+
+            // Dauerhaft laufende, ausgeblendete Programme wie Wallpaper Engine sollen keine Spielzeit sammeln.
+            var tracked = tiles.Where(t => t.Game.Kind == EntryKind.Game || !t.IsHidden).Select(t => t.Game.Key).ToHashSet();
+
             var running = await Task.Run(() =>
             {
                 var processes = ProcessSnapshot.Capture();
-                return tiles
-                    .Select(t => t.Game)
-                    .Where(g => _library.ProviderFor(g).IsRunning(g, processes))
-                    .Select(g => g.Key)
-                    .ToHashSet();
+                var games = tiles.Select(t => t.Game).Where(g => _services.Library.ProviderFor(g).IsRunning(g, processes)).ToList();
+                var now = DateTimeOffset.UtcNow;
+                _services.Playtime.Update(games.Where(g => tracked.Contains(g.Key)).ToList(), now);
+                CloseIdleClients(games.Select(g => g.ProviderId).Concat(launching).ToHashSet(), now);
+                return games.Select(g => g.Key).ToHashSet();
             });
 
-            foreach (var tile in tiles)
-            {
-                if (running.Contains(tile.Game.Key))
-                {
-                    tile.State = PlayState.Running;
-                }
-                else if (tile.State == PlayState.Running || HasLaunchExpired(tile))
-                {
-                    tile.State = PlayState.Idle;
-                }
-            }
+            ShowPlayStates(tiles, running);
+        }
+        catch (Exception e) when (e is Win32Exception or DbException)
+        {
+            Log.Error("Laufende Spiele nicht prüfbar", e);
         }
         finally
         {
-            _isCheckingStatus = false;
+            _isPolling = false;
         }
     }
 
-    private static bool HasLaunchExpired(GameTileViewModel tile) =>
-        tile.State == PlayState.Launching && DateTime.UtcNow - tile.LaunchedAt > LaunchGracePeriod;
+    private void ShowPlayStates(IReadOnlyList<GameTileViewModel> tiles, IReadOnlySet<string> running)
+    {
+        var anyEnded = false;
+        foreach (var tile in tiles)
+        {
+            if (running.Contains(tile.Game.Key))
+            {
+                tile.State = PlayState.Running;
+                tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
+            }
+            else if (tile.State == PlayState.Running)
+            {
+                tile.State = PlayState.Idle;
+                tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
+                anyEnded = true;
+            }
+            else if (tile.State == PlayState.Launching && DateTime.UtcNow - tile.LaunchedAt > LaunchGracePeriod)
+            {
+                tile.State = PlayState.Idle;
+            }
+        }
+
+        if (anyEnded && SortByRecent)
+        {
+            _view.Refresh();
+        }
+
+        UpdatePollInterval();
+    }
+
+    private void UpdatePollInterval()
+    {
+        var interval = _tiles.Any(t => t.State == PlayState.Launching) ? LaunchPollInterval : PollInterval;
+        if (_pollTimer.Interval != interval)
+        {
+            _pollTimer.Interval = interval;
+        }
+    }
+
+    private void CloseIdleClients(IReadOnlySet<string> busyProviders, DateTimeOffset now)
+    {
+        foreach (var provider in _clientShutdown.Update(_services.Library.Providers, busyProviders, now))
+        {
+            if (!_services.Settings.CloseClientsAfterPlaying)
+            {
+                continue;
+            }
+
+            Log.Info($"{provider.DisplayName} wird nach dem Spielen geschlossen");
+            try
+            {
+                provider.CloseClient();
+            }
+            catch (Win32Exception e)
+            {
+                Log.Error($"{provider.DisplayName} ließ sich nicht schließen", e);
+            }
+        }
+    }
+
+    private async Task LoadVisibleCoversAsync()
+    {
+        if (_isWindowVisible)
+        {
+            Func<Game, Task<string?>>? search =
+                _services.Settings.FindMissingCovers && _services.SteamGridDb.HasKey ? FindCoverOnlineAsync : null;
+            await Task.WhenAll(_view.Cast<GameTileViewModel>().Select(t => t.LoadCoverAsync(_services.Covers, search)).ToList());
+        }
+    }
+
+    private async Task<string?> FindCoverOnlineAsync(Game game)
+    {
+        try
+        {
+            return (await _services.SteamGridDb.FindCoversAsync(game)).FirstOrDefault() is { } cover
+                ? await _services.Covers.DownloadAutomaticAsync(game, cover)
+                : null;
+        }
+        catch (SteamGridDbException e)
+        {
+            Log.Info($"Kein Cover für {game.Title}: {e.Message}");
+            return null;
+        }
+    }
 
     private bool IsVisible(GameTileViewModel tile) => PassesFilter(tile) && MatchesSearch(tile.Title, SearchText);
 
     private bool PassesFilter(GameTileViewModel tile) =>
-        (ShowSoftware || tile.Game.Kind == EntryKind.Game)
+        (ShowHidden || !tile.IsHidden)
+        && (!OnlyFavorites || tile.IsFavorite)
         && (StoreFilter.ProviderId is null || StoreFilter.ProviderId == tile.Game.ProviderId);
 
     /// <summary>Jedes eingegebene Wort muss vorkommen; Groß-/Kleinschreibung und Akzente sind egal.</summary>
@@ -250,22 +378,17 @@ public sealed partial class MainViewModel : ObservableObject
             CultureInfo.CurrentCulture.CompareInfo.IndexOf(
                 title, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
 
-    private void ApplySorting()
+    private int Compare(GameTileViewModel left, GameTileViewModel right)
     {
-        _view.CustomSort = Comparer<object>.Create((a, b) =>
-        {
-            var (left, right) = (((GameTileViewModel)a).Game, ((GameTileViewModel)b).Game);
-            var byDate = SortByRecent
-                ? Nullable.Compare(right.LastPlayed, left.LastPlayed)
-                : 0;
-            return byDate != 0 ? byDate : string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase);
-        });
+        var byDate = SortByRecent ? Nullable.Compare(right.LastPlayed, left.LastPlayed) : 0;
+        return byDate != 0 ? byDate : string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private void RefreshView()
     {
         _view.Refresh();
         UpdateSummary();
+        _ = LoadVisibleCoversAsync();
     }
 
     private void UpdateSummary()
@@ -277,8 +400,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             ( > 0, _, _) => null,
             (_, _, true) => "Spiele werden gesucht …",
-            (_, 0, _) => StoreFilter.ProviderId is null ? "Keine installierten Spiele gefunden." : $"Keine installierten Spiele von {StoreFilter.Name}.",
-            _ => $"Kein Spiel passt zu „{SearchText.Trim()}“.",
+            (_, > 0, _) => $"Kein Spiel passt zu „{SearchText.Trim()}“.",
+            _ when OnlyFavorites => "Noch keine Favoriten. Markiere Spiele mit dem Stern auf der Kachel.",
+            _ when StoreFilter.ProviderId is not null => $"Keine Spiele in „{StoreFilter.Name}“.",
+            _ => "Keine installierten Spiele gefunden.",
         };
     }
 
@@ -291,7 +416,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Fehler bleiben stehen, bis sie geschlossen oder abgelöst werden.</summary>
-    private void ShowError(string text)
+    public void ShowError(string text)
     {
         _messageTimer.Stop();
         MessageIsError = true;

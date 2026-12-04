@@ -1,0 +1,74 @@
+<UserControl x:Class="GameLauncher.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="560">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,30,0,0" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+            <Button DockPanel.Dock="Right" Width="32" Height="32" FontSize="12" Content="&#xE711;" Style="{StaticResource IconButton}"
+                    Command="{Binding DataContext.CloseDialogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    AutomationProperties.Name="Einstellungen schließen" />
+            <TextBlock Style="{StaticResource DialogHeading}" VerticalAlignment="Center" Text="Einstellungen" />
+        </DockPanel>
+
+        <ScrollViewer Margin="0,0,-18,0" Padding="0,0,18,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Section}" Margin="0,18,0,0" Text="Launcher" />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding StartWithWindows}" Content="Mit Windows starten"
+                          Tag="Startet unauffällig ohne Fenster, nur mit Symbol im Infobereich." />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding KeepRunningInTray}"
+                          Content="Beim Schließen im Infobereich weiterlaufen"
+                          Tag="Nur so kann der Launcher deine Spielzeit erfassen, während das Fenster zu ist." />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseClientsAfterPlaying}"
+                          Content="Steam und Epic nach dem Spielen schließen"
+                          Tag="Eine Minute nach dem Spiel, und nur wenn der Launcher sie selbst gestartet hat." />
+
+                <TextBlock Style="{StaticResource Section}" Text="Cover" />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FindMissingCovers}"
+                          Content="Fehlende Cover bei SteamGridDB suchen"
+                          Tag="Nur für Spiele ohne Cover vom Store. Übertragen wird der Spieltitel oder die Steam-Nummer." />
+
+                <TextBlock Style="{StaticResource FieldLabel}" Text="API-Key von SteamGridDB" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Margin="10,0,0,0" Style="{StaticResource SecondaryButton}" Content="Prüfen und speichern"
+                            Click="OnSaveKey" />
+                    <PasswordBox x:Name="KeyBox" Style="{StaticResource SecretInput}" KeyDown="OnKeyBoxKeyDown"
+                                 AutomationProperties.Name="API-Key von SteamGridDB" />
+                </DockPanel>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="{Binding KeyStatus}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Style="{StaticResource LinkButton}" Margin="0,0,20,0" Content="Kostenlosen Key im Browser anlegen"
+                            Command="{Binding OpenKeyPageCommand}" />
+                    <Button Style="{StaticResource LinkButton}" Content="Key löschen" Command="{Binding RemoveKeyCommand}"
+                            Visibility="{Binding HasKey, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                    <Button Style="{StaticResource SecondaryButton}" Content="Cover neu laden" Command="{Binding ReloadCoversCommand}" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="14,0,0,0" MaxWidth="380" VerticalAlignment="Center"
+                               Text="{Binding CoverStatus}" />
+                </StackPanel>
+
+                <TextBlock Style="{StaticResource Section}" Text="Über" />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="{Binding Version}" />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,8"
+                           Text="Bibliothek, Spielzeit und Cover liegen nur auf diesem PC." />
+                <Button Style="{StaticResource LinkButton}" Content="Datenordner öffnen" Command="{Binding OpenDataFolderCommand}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

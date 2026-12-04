@@ -23,11 +23,16 @@ public sealed partial class EpicLibrary(string modernData, string legacyData)
         public string StoreId => $"{Namespace}:{ItemId}:{AppName}";
     }
 
+    private const string ModernIndexFile = "installations.jsonl";
+
+    public static bool UsesModernLauncher(string modernData) => File.Exists(Path.Combine(modernData, ModernIndexFile));
+
     public IReadOnlyList<Game> ReadGames(CancellationToken cancellationToken = default)
     {
         // Nach dem Umstieg pflegt nur noch der neue Launcher seine Liste; die alte wäre veraltet.
-        var modernIndex = Path.Combine(modernData, "installations.jsonl");
-        var installations = File.Exists(modernIndex) ? ReadModern(modernIndex) : ReadLegacy();
+        var installations = UsesModernLauncher(modernData)
+            ? ReadModern(Path.Combine(modernData, ModernIndexFile))
+            : ReadLegacy();
         var catalog = EpicCatalog.Read(modernData);
         var lastPlayed = ReadLastPlayed();
 

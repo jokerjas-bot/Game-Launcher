@@ -13,5 +13,7 @@ public static class AppPaths
 
     public static string Covers { get; } = Path.Combine(Root, "Covers");
 
+    public static string Database { get; } = Path.Combine(Root, "library.db");
+
     public static string LogFile { get; } = Path.Combine(Root, "log.txt");
 }

@@ -14,6 +14,8 @@ public sealed class EpicProvider : IStoreProvider
     private const string ClientProcess = "EpicGamesLauncher.exe";
     private const string ProtocolKey = @"HKEY_CLASSES_ROOT\com.epicgames.launcher\shell\open\command";
 
+    private volatile bool _clientStarted;
+
     public string Id => ProviderId;
 
     public string DisplayName => "Epic Games";
@@ -30,23 +32,55 @@ public sealed class EpicProvider : IStoreProvider
             throw new LaunchException("Der Epic Games Launcher wurde auf diesem PC nicht gefunden.");
         }
 
-        progress?.Report(ProcessSnapshot.Capture().Contains(ClientProcess)
+        var clientRunning = IsClientProcessAlive();
+        progress?.Report(clientRunning
             ? $"{game.Title} startet …"
             : $"Epic startet im Hintergrund, danach {game.Title} …");
-        try
-        {
-            // Der Link startet bei Bedarf auch den Client selbst. "silent" hält dessen Fenster im Hintergrund.
-            Process.Start(new ProcessStartInfo(BuildLaunchUri(game.StoreId)) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Win32Exception e)
-        {
-            throw new LaunchException($"Epic Games konnte nicht gestartet werden: {e.Message}", e);
-        }
 
+        // Der Link startet bei Bedarf auch den Client selbst. "silent" hält dessen Fenster im Hintergrund.
+        OpenLink(BuildLaunchUri(game.StoreId));
+        _clientStarted |= !clientRunning;
         return Task.CompletedTask;
     }
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => processes.IsRunning(game);
+
+    public bool CanOpenInClient => true;
+
+    /// <summary>Epic kennt keinen Link auf ein einzelnes installiertes Spiel, deshalb öffnet sich die Bibliothek.</summary>
+    public void OpenInClient(Game game)
+    {
+        _clientStarted = false; // Der Nutzer arbeitet jetzt selbst mit Epic, also nicht mehr automatisch schließen.
+        OpenLink(EpicLibrary.UsesModernLauncher(FindModernData())
+            ? "com.epicgames.launcher://library"
+            : "com.epicgames.launcher://store/library");
+    }
+
+    public bool ClientStartedByLauncher => _clientStarted && (_clientStarted = IsClientProcessAlive());
+
+    /// <summary>Epic hat keinen eigenen Befehl zum Beenden, reagiert aber auf die Aufforderung von Windows.</summary>
+    public void CloseClient()
+    {
+        _clientStarted = false;
+        if (FindClientExe() is { } exe)
+        {
+            RestartManager.RequestShutdown(exe);
+        }
+    }
+
+    private static bool IsClientProcessAlive() => ProcessSnapshot.Capture().Contains(ClientProcess);
+
+    private static void OpenLink(string link)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            throw new LaunchException($"Epic Games konnte nicht geöffnet werden: {e.Message}", e);
+        }
+    }
 
     /// <param name="storeId">Namespace, Artikel und App-Name, durch Doppelpunkte getrennt.</param>
     public static string BuildLaunchUri(string storeId) =>

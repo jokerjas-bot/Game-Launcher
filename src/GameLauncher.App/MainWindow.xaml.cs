@@ -1,9 +1,14 @@
-﻿using System.Runtime.InteropServices;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
+using GameLauncher.App.Imaging;
+using GameLauncher.App.Services;
 using GameLauncher.App.ViewModels;
 
 namespace GameLauncher.App;
@@ -15,16 +20,21 @@ public partial class MainWindow : Window
     private const string RestoreGlyph = "";
 
     private readonly MainViewModel _viewModel;
+    private readonly LauncherSettings _settings;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, LauncherSettings settings)
     {
         InitializeComponent();
-        DataContext = _viewModel = viewModel;
-        Loaded += (_, _) =>
+        _settings = settings;
+        if (settings.WindowLayout is { } layout)
         {
-            _viewModel.IsWindowVisible = true;
-            _viewModel.RefreshCommand.Execute(null);
-        };
+            Width = Math.Clamp(layout.Size.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width));
+            Height = Math.Clamp(layout.Size.Height, MinHeight, Math.Max(MinHeight, SystemParameters.WorkArea.Height));
+            WindowState = layout.Maximized ? WindowState.Maximized : WindowState.Normal;
+        }
+
+        DataContext = _viewModel = viewModel;
+        _viewModel.PropertyChanged += OnViewModelChanged;
     }
 
     /// <summary>Holt das Fenster nach vorn, auch wenn es minimiert ist.</summary>
@@ -43,6 +53,24 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         var dark = 1;
         _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DwmUseImmersiveDarkMode, ref dark, sizeof(int));
+        CoverLoader.UseDisplayScale(VisualTreeHelper.GetDpi(this).DpiScaleX);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && !RestoreBounds.IsEmpty)
+        {
+            _settings.WindowLayout = (RestoreBounds.Size, WindowState == WindowState.Maximized);
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // Das Modell lebt im Infobereich weiter und soll dieses Fenster nicht im Speicher halten.
+        _viewModel.PropertyChanged -= OnViewModelChanged;
+        DataContext = null;
+        base.OnClosed(e);
     }
 
     protected override void OnStateChanged(EventArgs e)
@@ -53,12 +81,19 @@ public partial class MainWindow : Window
 
         // Windows schiebt den Rand eines maximierten Fensters über die Bildschirmkante hinaus.
         Root.Margin = maximized ? new Thickness(8) : new Thickness(0);
-        _viewModel.IsWindowVisible = WindowState != WindowState.Minimized;
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        if (_viewModel.HasDialog)
+        {
+            if (e.Key == Key.Escape)
+            {
+                _viewModel.CloseDialogCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             SearchBox.Focus();
             SearchBox.SelectAll();
@@ -71,6 +106,43 @@ public partial class MainWindow : Window
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.Dialog))
+        {
+            // Erst nach dem Aufbau des Dialogs gibt es etwas, das den Tastaturfokus bekommen kann.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (_viewModel.HasDialog)
+                {
+                    DialogHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                }
+                else
+                {
+                    GameList.Focus();
+                }
+            });
+        }
+    }
+
+    private void OnDialogBackgroundClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!DialogFrame.IsMouseOver)
+        {
+            _viewModel.CloseDialogCommand.Execute(null);
+        }
+    }
+
+    private void OnTileButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is Button { Tag: "Menu" } button && FindParent<ListBoxItem>(button) is { ContextMenu: { } menu } item)
+        {
+            menu.PlacementTarget = item;
+            menu.Placement = PlacementMode.MousePoint;
+            menu.IsOpen = true;
+        }
     }
 
     private void OnGameListKeyDown(object sender, KeyEventArgs e)

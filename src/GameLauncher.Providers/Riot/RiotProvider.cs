@@ -27,15 +27,28 @@ public sealed class RiotProvider : IStoreProvider
 
     public Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
+        var arguments = BuildLaunchArguments(game.StoreId);
+        progress?.Report($"{game.Title} startet über den Riot Client …");
+        StartClient(arguments);
+        return Task.CompletedTask;
+    }
+
+    public bool IsRunning(Game game, ProcessSnapshot processes) => processes.IsRunning(game);
+
+    public bool CanOpenInClient => true;
+
+    public void OpenInClient(Game game) => StartClient([]);
+
+    private void StartClient(string[] arguments)
+    {
         var client = _library.FindClientExe()
                      ?? throw new LaunchException("Der Riot Client wurde auf diesem PC nicht gefunden.");
         var start = new ProcessStartInfo(client) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(client) };
-        foreach (var argument in BuildLaunchArguments(game.StoreId))
+        foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
-        progress?.Report($"{game.Title} startet über den Riot Client …");
         try
         {
             Process.Start(start)?.Dispose();
@@ -44,11 +57,7 @@ public sealed class RiotProvider : IStoreProvider
         {
             throw new LaunchException($"Der Riot Client konnte nicht gestartet werden: {e.Message}", e);
         }
-
-        return Task.CompletedTask;
     }
-
-    public bool IsRunning(Game game, ProcessSnapshot processes) => processes.IsRunning(game);
 
     /// <param name="storeId">Produkt und Patchline, z. B. "valorant.live".</param>
     public static string[] BuildLaunchArguments(string storeId) => storeId.Split('.') is [var product, var patchline]

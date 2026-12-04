@@ -11,17 +11,35 @@ public sealed record LoadedCover(ImageSource Image, int OriginalWidth);
 
 public static class CoverLoader
 {
-    /// <summary>Reicht für die größte Kachel auch bei hoher Bildschirmskalierung und spart Arbeitsspeicher.</summary>
-    private const int DecodeWidth = 420;
+    /// <summary>Breiteste Kachel einschließlich der Vergrößerung unter dem Mauszeiger.</summary>
+    private const int LargestTileWidth = 230;
+
+    private static int _decodeWidth = LargestTileWidth;
+
+    /// <summary>Passt die Bildgröße an die Bildschirmskalierung an. Größere Bilder kosten nur Speicher.</summary>
+    public static void UseDisplayScale(double scale) => _decodeWidth = (int)Math.Ceiling(LargestTileWidth * Math.Max(1, scale));
 
     /// <summary>Lädt ein Cover außerhalb des UI-Threads. Liefert null, wenn die Datei kein lesbares Bild ist.</summary>
-    public static Task<LoadedCover?> LoadAsync(string path) => Task.Run(() => Load(path));
-
-    private static LoadedCover? Load(string path)
+    public static Task<LoadedCover?> LoadAsync(string path) => Task.Run(() =>
     {
         try
         {
-            using var stream = new MemoryStream(File.ReadAllBytes(path));
+            using var stream = SharedFile.Open(path);
+            return Load(stream, path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Cover nicht lesbar: {path}", e);
+            return null;
+        }
+    });
+
+    public static Task<LoadedCover?> LoadAsync(byte[] data) => Task.Run(() => Load(new MemoryStream(data), "Vorschaubild"));
+
+    private static LoadedCover? Load(Stream stream, string source)
+    {
+        try
+        {
             var originalWidth = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).PixelWidth;
 
             stream.Position = 0;
@@ -29,19 +47,19 @@ public static class CoverLoader
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.StreamSource = stream;
-            if (originalWidth > DecodeWidth)
+            if (originalWidth > _decodeWidth)
             {
-                image.DecodePixelWidth = DecodeWidth;
+                image.DecodePixelWidth = _decodeWidth;
             }
 
             image.EndInit();
             image.Freeze();
             return new LoadedCover(image, originalWidth);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException
-                                      or FileFormatException or ArgumentException or OverflowException)
+        catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException
+                                      or ArgumentException or OverflowException or System.Runtime.InteropServices.COMException)
         {
-            Log.Error($"Cover nicht lesbar: {path}", e);
+            Log.Error($"Cover nicht lesbar: {source}", e);
             return null;
         }
     }

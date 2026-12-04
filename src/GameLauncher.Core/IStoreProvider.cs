@@ -28,6 +28,19 @@ public interface IStoreProvider
 
     /// <summary>Ob das Spiel gerade läuft. Muss schnell sein, da regelmäßig aufgerufen.</summary>
     bool IsRunning(Game game, ProcessSnapshot processes);
+
+    /// <summary>Ob es einen Store-Client gibt, der sich für Updates oder Deinstallation öffnen lässt.</summary>
+    bool CanOpenInClient => false;
+
+    /// <summary>Zeigt das Spiel (oder wenigstens die Bibliothek) im Store-Client.</summary>
+    /// <exception cref="LaunchException">Mit einer für den Nutzer lesbaren Meldung.</exception>
+    void OpenInClient(Game game) => throw new NotSupportedException();
+
+    /// <summary>Ob der Client läuft, weil der Launcher ihn für ein Spiel gestartet hat.</summary>
+    bool ClientStartedByLauncher => false;
+
+    /// <summary>Bittet den Client, sich zu beenden. Erzwingt nichts.</summary>
+    void CloseClient() => throw new NotSupportedException();
 }
 
 /// <summary>Startfehler, dessen Meldung direkt in der Oberfläche angezeigt werden darf.</summary>

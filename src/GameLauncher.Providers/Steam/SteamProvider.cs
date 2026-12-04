@@ -16,6 +16,8 @@ public sealed class SteamProvider : IStoreProvider
     private static readonly TimeSpan ClientStartTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
+    private volatile bool _clientStarted;
+
     public string Id => ProviderId;
 
     public string DisplayName => "Steam";
@@ -44,6 +46,7 @@ public sealed class SteamProvider : IStoreProvider
                 if (!IsClientProcessAlive())
                 {
                     Process.Start(new ProcessStartInfo(steamExe, "-silent") { UseShellExecute = false })?.Dispose();
+                    _clientStarted = true;
                 }
 
                 await WaitForClientAsync(cancellationToken).ConfigureAwait(false);
@@ -61,6 +64,34 @@ public sealed class SteamProvider : IStoreProvider
     /// <summary>Steam pflegt diesen Wert selbst, ein Zugriff auf den Spielprozess ist nicht nötig.</summary>
     public bool IsRunning(Game game, ProcessSnapshot processes) =>
         Registry.GetValue($@"{SteamKey}\Apps\{game.StoreId}", "Running", 0) is 1 && processes.Contains(ClientProcess);
+
+    public bool CanOpenInClient => true;
+
+    /// <summary>Öffnet die Seite des Spiels in der Steam-Bibliothek.</summary>
+    public void OpenInClient(Game game)
+    {
+        _clientStarted = false; // Der Nutzer arbeitet jetzt selbst mit Steam, also nicht mehr automatisch schließen.
+        try
+        {
+            Process.Start(new ProcessStartInfo($"steam://nav/games/details/{game.StoreId}") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            throw new LaunchException($"Steam konnte nicht geöffnet werden: {e.Message}", e);
+        }
+    }
+
+    public bool ClientStartedByLauncher => _clientStarted && (_clientStarted = IsClientProcessAlive());
+
+    /// <summary>"-shutdown" ist Steams eigener Befehl zum geordneten Beenden.</summary>
+    public void CloseClient()
+    {
+        _clientStarted = false;
+        if (FindSteamExe() is { } exe)
+        {
+            Process.Start(new ProcessStartInfo(exe, "-shutdown") { UseShellExecute = false })?.Dispose();
+        }
+    }
 
     private static async Task WaitForClientAsync(CancellationToken cancellationToken)
     {

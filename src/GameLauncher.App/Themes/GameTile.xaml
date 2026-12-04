@@ -53,7 +53,55 @@
         <Setter Property="TextElement.Foreground" Value="{StaticResource OnAccent}" />
     </Style>
 
+    <!-- Runder Knopf auf dem Cover -->
+    <Style x:Key="TileButton" TargetType="Button">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" CornerRadius="16" Background="#D90C0F12">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource Line}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ContextMenu x:Key="GameMenu" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+        <MenuItem Header="Spielen" IsEnabled="{Binding CanPlay}" Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding Owner.ToggleFavoriteCommand}" CommandParameter="{Binding}" />
+        <Separator />
+        <MenuItem Header="Im Store-Client öffnen" Command="{Binding Owner.OpenInClientCommand}" CommandParameter="{Binding}"
+                  ToolTip="Für Updates, Reparieren und Deinstallieren"
+                  Visibility="{Binding CanOpenInClient, Converter={StaticResource BoolToVisibility}}" />
+        <MenuItem Header="Bearbeiten …" Command="{Binding Owner.EditGameCommand}" CommandParameter="{Binding}"
+                  Visibility="{Binding IsManual, Converter={StaticResource BoolToVisibility}}" />
+        <MenuItem Header="Ordner öffnen" Command="{Binding Owner.OpenFolderCommand}" CommandParameter="{Binding}" />
+        <Separator />
+        <MenuItem Header="Eigenes Cover wählen …" Command="{Binding Owner.ChooseCoverCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="Cover online suchen …" Command="{Binding Owner.SearchCoverCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="Cover zurücksetzen" Command="{Binding Owner.ResetCoverCommand}" CommandParameter="{Binding}"
+                  Visibility="{Binding HasCustomCover, Converter={StaticResource BoolToVisibility}}" />
+        <Separator />
+        <MenuItem Header="{Binding HiddenLabel}" Command="{Binding Owner.ToggleHiddenCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="Aus Bibliothek entfernen …" Command="{Binding Owner.RemoveGameCommand}" CommandParameter="{Binding}"
+                  Visibility="{Binding IsManual, Converter={StaticResource BoolToVisibility}}" />
+    </ContextMenu>
+
     <Style x:Key="GameTile" TargetType="ListBoxItem">
+        <Setter Property="ContextMenu" Value="{StaticResource GameMenu}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
         <Setter Property="Template">
@@ -98,8 +146,7 @@
                                 </Border>
                                 <Button Style="{StaticResource PlayButton}" Margin="12" VerticalAlignment="Bottom"
                                         Content="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}"
-                                        Command="{Binding DataContext.PlayCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                        CommandParameter="{Binding}"
+                                        Command="{Binding Owner.PlayCommand}" CommandParameter="{Binding}"
                                         AutomationProperties.Name="{Binding Title, StringFormat={}{0} spielen}" />
                             </Grid>
 
@@ -113,6 +160,14 @@
                             </Border>
 
                             <Border x:Name="Outline" CornerRadius="10" BorderThickness="2" BorderBrush="Transparent" />
+
+                            <StackPanel Orientation="Horizontal" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                <Button x:Name="StarButton" Style="{StaticResource TileButton}" Content="&#xE734;" Visibility="Hidden"
+                                        ToolTip="{Binding FavoriteLabel}" AutomationProperties.Name="{Binding FavoriteLabel}"
+                                        Command="{Binding Owner.ToggleFavoriteCommand}" CommandParameter="{Binding}" />
+                                <Button x:Name="MenuButton" Style="{StaticResource TileButton}" Content="&#xE712;" Visibility="Collapsed"
+                                        Tag="Menu" ToolTip="Mehr" AutomationProperties.Name="Mehr" />
+                            </StackPanel>
                         </Grid>
 
                         <StackPanel Grid.Row="1" Margin="2,10,2,0">
@@ -123,7 +178,18 @@
                         </StackPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                            <Setter TargetName="Art" Property="Opacity" Value="0.45" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                            <Setter TargetName="StarButton" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="StarButton" Property="Content" Value="&#xE735;" />
+                            <Setter TargetName="StarButton" Property="Foreground" Value="{StaticResource Accent}" />
+                        </DataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Art" Property="Opacity" Value="1" />
+                            <Setter TargetName="StarButton" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="MenuButton" Property="Visibility" Value="Visible" />
                             <Setter TargetName="Overlay" Property="Opacity" Value="1" />
                             <Trigger.EnterActions>
                                 <BeginStoryboard>

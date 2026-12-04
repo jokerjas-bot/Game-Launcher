@@ -1,0 +1,88 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using GameLauncher.Core.Services;
+using Microsoft.Win32;
+
+namespace GameLauncher.App.Services;
+
+/// <summary>Zugriffe auf Windows, die Tests durch eine Attrappe ersetzen.</summary>
+public interface IDesktop
+{
+    string? PickExecutable();
+
+    string? PickImage();
+
+    void OpenFolder(string path);
+
+    void OpenWebsite(string address);
+
+    /// <summary>Ob der Launcher mit Windows startet.</summary>
+    bool StartsWithWindows { get; set; }
+}
+
+public sealed class Desktop : IDesktop
+{
+    /// <summary>Startet den Launcher ohne Fenster, nur mit Symbol im Infobereich.</summary>
+    public const string TrayArgument = "--tray";
+
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValue = "GameLauncher";
+
+    private static string RunCommand => $"\"{Environment.ProcessPath}\" {TrayArgument}";
+
+    public string? PickExecutable() => Pick("Spiel auswählen", "Programme (*.exe)|*.exe");
+
+    public string? PickImage() => Pick("Cover auswählen", "Bilder (*.jpg, *.png, *.webp, *.bmp)|*.jpg;*.jpeg;*.png;*.webp;*.bmp");
+
+    public void OpenFolder(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            Open(path);
+        }
+    }
+
+    public void OpenWebsite(string address) => Open(address);
+
+    /// <summary>Gilt nur für diese Programmdatei: Nach dem Verschieben des Launchers zeigt der Schalter ehrlich "aus".</summary>
+    public bool StartsWithWindows
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return string.Equals(key?.GetValue(RunValue) as string, RunCommand, StringComparison.OrdinalIgnoreCase);
+        }
+
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value)
+            {
+                key.SetValue(RunValue, RunCommand);
+            }
+            else
+            {
+                key.DeleteValue(RunValue, throwOnMissingValue: false);
+            }
+        }
+    }
+
+    private static string? Pick(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static void Open(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            Log.Error($"Nicht zu öffnen: {target}", e);
+        }
+    }
+}

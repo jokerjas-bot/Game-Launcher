@@ -1,4 +1,6 @@
+using System.Net;
 using System.Runtime.CompilerServices;
+using GameLauncher.App.Services;
 using GameLauncher.Core;
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
@@ -30,6 +32,36 @@ internal sealed class TempFolder : IDisposable
         Directory.CreateDirectory(System.IO.Path.Combine(Path, relativePath)).FullName;
 
     public void Dispose() => Directory.Delete(Path, recursive: true);
+}
+
+/// <summary>Beantwortet Internetanfragen ohne Internet.</summary>
+internal sealed class FakeHandler(Func<HttpRequestMessage, (HttpStatusCode Status, byte[] Body)> answer) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var (status, body) = answer(request);
+        return Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent(body) });
+    }
+}
+
+/// <summary>Ersetzt Dateidialoge, Explorer und Autostart.</summary>
+internal sealed class FakeDesktop : IDesktop
+{
+    public string? Executable { get; set; }
+
+    public string? Image { get; set; }
+
+    public List<string> OpenedFolders { get; } = [];
+
+    public bool StartsWithWindows { get; set; }
+
+    public string? PickExecutable() => Executable;
+
+    public string? PickImage() => Image;
+
+    public void OpenFolder(string path) => OpenedFolders.Add(path);
+
+    public void OpenWebsite(string address) => throw new InvalidOperationException("Tests öffnen keinen Browser");
 }
 
 /// <summary>Store ohne echten Client.</summary>
@@ -65,4 +97,14 @@ internal sealed class FakeProvider(string id, params string[] titles) : IStorePr
     }
 
     public bool IsRunning(Game game, ProcessSnapshot processes) => Running.Contains(game.Title);
+
+    public bool CanOpenInClient => true;
+
+    public List<string> Opened { get; } = [];
+
+    public void OpenInClient(Game game) => Opened.Add(game.Title);
+
+    public bool ClientStartedByLauncher { get; set; }
+
+    public void CloseClient() => ClientStartedByLauncher = false;
 }

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:GameLauncher.App.Controls"
         Title="Game Launcher" Icon="Assets/app.ico"
-        Width="1280" Height="820" MinWidth="860" MinHeight="520" WindowStartupLocation="CenterScreen"
+        Width="1280" Height="820" MinWidth="980" MinHeight="520" WindowStartupLocation="CenterScreen"
         Background="{StaticResource Background}" Foreground="{StaticResource Text}"
         FontFamily="{StaticResource TextFont}" FontSize="14"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -25,6 +25,17 @@
 
         <!-- Kopfzeile -->
         <Grid Margin="28,0,0,0">
+            <Grid.Resources>
+                <!-- Hinter einem Dialog ist die Kopfzeile gesperrt, nur die Fensterknöpfe bleiben bedienbar. -->
+                <Style x:Key="BehindDialog" TargetType="FrameworkElement">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasDialog}" Value="True">
+                            <Setter Property="IsEnabled" Value="False" />
+                            <Setter Property="Opacity" Value="0.3" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Resources>
             <Grid.ColumnDefinitions>
                 <!-- Feste Mindestbreite, damit die Suche beim Wechsel von "25" auf "3 von 25" nicht springt -->
                 <ColumnDefinition Width="Auto" MinWidth="232" />
@@ -48,10 +59,10 @@
             </StackPanel>
 
             <!-- Suche -->
-            <Border Grid.Column="1" MaxWidth="420" Height="40" Margin="32,0" CornerRadius="8" BorderThickness="1"
+            <Border Grid.Column="1" MaxWidth="420" Height="40" Margin="20,0" CornerRadius="8" BorderThickness="1"
                     Background="{StaticResource Surface}" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Border.Style>
-                    <Style TargetType="Border">
+                    <Style TargetType="Border" BasedOn="{StaticResource BehindDialog}">
                         <Setter Property="BorderBrush" Value="{StaticResource Line}" />
                         <Style.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
@@ -99,14 +110,28 @@
                 </Grid>
             </Border>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Style="{StaticResource BehindDialog}">
                 <Border Height="40" Padding="4" Margin="0,0,10,0" CornerRadius="8" Background="{StaticResource Surface}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Style="{StaticResource Segment}" GroupName="Sort" Content="A–Z" IsChecked="True" />
-                        <RadioButton Style="{StaticResource Segment}" GroupName="Sort" Content="Zuletzt gespielt"
-                                     IsChecked="{Binding SortByRecent}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Sort" Content="A–Z"
+                                     ToolTip="Alphabetisch" IsChecked="{Binding SortByTitle}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="Sort" Content="Zuletzt"
+                                     ToolTip="Zuletzt gespielte Spiele zuerst" IsChecked="{Binding SortByRecent}" />
                     </StackPanel>
                 </Border>
+                <ToggleButton IsChecked="{Binding OnlyFavorites}" ToolTip="Nur Favoriten" AutomationProperties.Name="Nur Favoriten">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
+                            <Setter Property="Content" Value="&#xE734;" />
+                            <Style.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Content" Value="&#xE735;" />
+                                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
                 <ToggleButton x:Name="FilterButton" Content="&#xE71C;" ToolTip="Anzeige filtern" AutomationProperties.Name="Anzeige filtern">
                     <ToggleButton.Style>
                         <Style TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
@@ -128,12 +153,17 @@
                                      ItemContainerStyle="{StaticResource MenuOption}" Background="Transparent" BorderThickness="0"
                                      AutomationProperties.Name="Store" />
                             <Rectangle Height="1" Margin="8" Fill="{StaticResource Line}" />
-                            <CheckBox Margin="10,4,14,8" Content="Programme und Server anzeigen" IsChecked="{Binding ShowSoftware}" />
+                            <CheckBox Margin="10,4,14,8" Content="Ausgeblendete anzeigen" IsChecked="{Binding ShowHidden}"
+                                      ToolTip="Auch Programme und Server aus deinen Stores" />
                         </StackPanel>
                     </Border>
                 </Popup>
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshCommand}"
                         ToolTip="Bibliothek neu einlesen (F5)" AutomationProperties.Name="Bibliothek neu einlesen" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE710;" Command="{Binding AddGameCommand}"
+                        ToolTip="Spiel hinzufügen" AutomationProperties.Name="Spiel hinzufügen" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE713;" Command="{Binding OpenSettingsCommand}"
+                        ToolTip="Einstellungen" AutomationProperties.Name="Einstellungen" />
             </StackPanel>
 
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="14,0,0,0">
@@ -150,7 +180,16 @@
                  Background="Transparent" BorderThickness="0" Padding="28,8,16,28" FocusVisualStyle="{x:Null}"
                  ScrollViewer.CanContentScroll="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  KeyboardNavigation.DirectionalNavigation="Contained" KeyDown="OnGameListKeyDown"
-                 MouseDoubleClick="OnGameListDoubleClick" AutomationProperties.Name="Spiele">
+                 MouseDoubleClick="OnGameListDoubleClick" ButtonBase.Click="OnTileButtonClick" AutomationProperties.Name="Spiele">
+            <ListBox.Style>
+                <Style TargetType="ListBox">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasDialog}" Value="True">
+                            <Setter Property="IsEnabled" Value="False" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ListBox.Style>
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
                     <controls:TilePanel />
@@ -168,6 +207,16 @@
 
         <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
                    Foreground="{StaticResource TextMuted}" Text="{Binding EmptyText}" />
+
+        <!-- Dialog über der Bibliothek; ein Klick daneben schließt ihn -->
+        <Grid Grid.Row="1" Background="#B30C0F12" MouseLeftButtonDown="OnDialogBackgroundClick"
+              Visibility="{Binding HasDialog, Converter={StaticResource BoolToVisibility}}">
+            <Border x:Name="DialogFrame" Margin="24,0,24,24" Padding="28,24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    CornerRadius="14" BorderThickness="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}">
+                <ContentControl x:Name="DialogHost" Content="{Binding Dialog}" Focusable="False"
+                                KeyboardNavigation.TabNavigation="Cycle" />
+            </Border>
+        </Grid>
 
         <!-- Meldung unten -->
         <Border Grid.Row="1" MaxWidth="640" Margin="28" Padding="18,10,8,10" HorizontalAlignment="Center" VerticalAlignment="Bottom"

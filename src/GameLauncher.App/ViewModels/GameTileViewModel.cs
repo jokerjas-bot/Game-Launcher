@@ -1,8 +1,10 @@
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using GameLauncher.App.Imaging;
+using GameLauncher.Core.Data;
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
+using GameLauncher.Providers.Manual;
 
 namespace GameLauncher.App.ViewModels;
 
@@ -14,16 +16,27 @@ public enum PlayState
 }
 
 /// <summary>Eine Kachel der Bibliothek.</summary>
-public sealed partial class GameTileViewModel(Game game) : ObservableObject
+public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : ObservableObject
 {
     /// <summary>Darunter wirkt ein Cover auf der Kachel unscharf und wird durch eine größere Fassung ersetzt.</summary>
     private const int SharpCoverWidth = 600;
 
+    /// <summary>Steigt mit jedem Neuladen oder Freigeben, damit ein älterer Ladevorgang nichts mehr überschreibt.</summary>
+    private int _coverVersion;
+
     private bool _coverRequested;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(ShowUpdateBadge))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(ShowUpdateBadge), nameof(IsHidden))]
     private Game _game = game;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFavorite), nameof(IsHidden), nameof(HasCustomCover), nameof(FavoriteLabel), nameof(HiddenLabel))]
+    private GameState _userState = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Subtitle))]
+    private PlaytimeTotal? _playtime;
 
     [ObservableProperty]
     private ImageSource? _cover;
@@ -36,6 +49,9 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
     [NotifyPropertyChangedFor(nameof(Subtitle), nameof(PlayLabel), nameof(CanPlay), nameof(ShowUpdateBadge))]
     private PlayState _state;
 
+    /// <summary>Zugriff des Kachelmenüs auf die Befehle.</summary>
+    public MainViewModel Owner { get; } = owner;
+
     /// <summary>Zeitpunkt des letzten Startbefehls, um einen erfolglosen Start zu erkennen.</summary>
     public DateTime LaunchedAt { get; set; }
 
@@ -44,6 +60,25 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
     public bool CanPlay => State == PlayState.Idle;
 
     public bool ShowUpdateBadge => Game.UpdatePending && State == PlayState.Idle;
+
+    public bool IsFavorite => UserState.IsFavorite;
+
+    /// <summary>Programme und Server sind ausgeblendet, solange der Nutzer nichts anderes festlegt.</summary>
+    public bool IsHidden => UserState.IsHidden ?? (Game.Kind == EntryKind.Software);
+
+    public bool HasCustomCover => UserState.CustomCover is not null;
+
+    public bool IsManual => Game.ProviderId == ManualProvider.ProviderId;
+
+    public bool CanOpenInClient => Owner.CanOpenInClient(Game);
+
+    public string FavoriteLabel => IsFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen";
+
+    public string HiddenLabel => IsHidden ? "Wieder einblenden" : "Aus Bibliothek ausblenden";
+
+    /// <summary>Der neuere Zeitpunkt aus Store-Angabe und eigener Erfassung.</summary>
+    public DateTimeOffset? LastPlayed =>
+        Nullable.Compare(Game.LastPlayed, Playtime?.LastPlayed) >= 0 ? Game.LastPlayed : Playtime?.LastPlayed;
 
     public string PlayLabel => State switch
     {
@@ -55,12 +90,14 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
     public string Subtitle => State switch
     {
         PlayState.Launching => "Wird gestartet …",
+        PlayState.Running when Playtime is { } playtime => $"Läuft gerade · {PlayedText.Duration(playtime.Total)}",
         PlayState.Running => "Läuft gerade",
-        _ => Game.LastPlayed is { } time ? RelativeDate.Format(time.LocalDateTime, DateTime.Now) : "Noch nicht gespielt",
+        _ => PlayedText.Summary(LastPlayed, Playtime, DateTime.Now),
     };
 
     /// <summary>Zeigt sofort das vorhandene Cover und ersetzt es bei Bedarf durch eine schärfere Fassung.</summary>
-    public async Task LoadCoverAsync(CoverService covers)
+    /// <param name="searchOnline">Sucht ein Cover bei SteamGridDB; null, wenn das nicht gewünscht ist.</param>
+    public async Task LoadCoverAsync(CoverService covers, Func<Game, Task<string?>>? searchOnline)
     {
         if (_coverRequested)
         {
@@ -68,31 +105,55 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
         }
 
         _coverRequested = true;
-        if (await TryShowAsync(covers.FindDownloaded(Game)) is not null)
+        var version = ++_coverVersion;
+        if (await TryShowAsync(covers.FindCustom(UserState.CustomCover), version) is not null
+            || await TryShowAsync(covers.FindDownloaded(Game), version) is not null)
         {
             return;
         }
 
-        var local = await TryShowAsync(covers.FindLocal(Game));
+        var local = await TryShowAsync(covers.FindLocal(Game), version);
         if (local is null || local.OriginalWidth < SharpCoverWidth)
         {
-            await TryShowAsync(await covers.DownloadAsync(Game));
+            local = await TryShowAsync(await covers.DownloadAsync(Game), version) ?? local;
         }
 
-        if (Cover is null && Game.ExecutablePath is { } executable)
+        if (local is null && searchOnline is not null)
         {
-            Icon = await ExecutableIcon.LoadAsync(executable);
+            local = await TryShowAsync(await searchOnline(Game), version);
+        }
+
+        if (local is null && Game.ExecutablePath is { } executable)
+        {
+            var icon = await ExecutableIcon.LoadAsync(executable);
+            if (version == _coverVersion)
+            {
+                Icon = icon;
+            }
         }
     }
 
-    private async Task<LoadedCover?> TryShowAsync(string? path)
+    /// <summary>Gibt die Bilder frei, z. B. während nur das Symbol im Infobereich sichtbar ist.</summary>
+    public void ReleaseCover()
+    {
+        _coverVersion++;
+        _coverRequested = false;
+        Cover = null;
+        Icon = null;
+    }
+
+    private async Task<LoadedCover?> TryShowAsync(string? path, int version)
     {
         if (path is null || await CoverLoader.LoadAsync(path) is not { } loaded)
         {
             return null;
         }
 
-        Cover = loaded.Image;
+        if (version == _coverVersion)
+        {
+            Cover = loaded.Image;
+        }
+
         return loaded;
     }
 }
