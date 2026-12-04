@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:controls="clr-namespace:GameLauncher.App.Controls"
+        xmlns:views="clr-namespace:GameLauncher.App.Views"
         Title="Game Launcher" Icon="Assets/app.ico"
         Width="1280" Height="820" MinWidth="980" MinHeight="520" WindowStartupLocation="CenterScreen"
         Background="{StaticResource Background}" Foreground="{StaticResource Text}"
@@ -157,7 +158,8 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="28,4,16,12">
+                <views:SearchView x:Name="ListSearch" DockPanel.Dock="Top" Margin="20,0,16,14" />
+                <DockPanel DockPanel.Dock="Top" Margin="28,0,16,12">
                     <Border DockPanel.Dock="Right" Style="{StaticResource SortGroup}">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton Style="{StaticResource Segment}" GroupName="ListSort" Content="A–Z"
@@ -251,57 +253,17 @@
                            FontWeight="SemiBold" Text="Bibliothek" />
             </StackPanel>
 
-            <!-- Suche -->
-            <Border Grid.Column="1" HorizontalAlignment="Stretch" MaxWidth="400" Height="40" Margin="28,0,20,0" CornerRadius="10" BorderThickness="1"
-                    Background="{StaticResource GlassDark}" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource BehindDialog}">
-                        <Setter Property="BorderBrush" Value="{StaticResource GlassLine}" />
+            <views:SearchView x:Name="HeaderSearch" Grid.Column="1" MaxWidth="400" Margin="28,0,20,0">
+                <views:SearchView.Style>
+                    <Style TargetType="views:SearchView" BasedOn="{StaticResource BehindDialog}">
                         <Style.Triggers>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-                            </Trigger>
+                            <DataTrigger Binding="{Binding ShowAsList}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Border.Style>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="40" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource TextMuted}" Text="&#xE721;" />
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"
-                               Text="Spiel suchen (Strg+F)" TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SearchText}" Value="">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBox x:Name="SearchBox" Grid.Column="1" VerticalContentAlignment="Center" BorderThickness="0" Padding="-2,0,0,0"
-                             Background="Transparent" Foreground="{StaticResource Text}" CaretBrush="{StaticResource Accent}"
-                             SelectionBrush="{StaticResource Accent}" AutomationProperties.Name="Spiel suchen"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=120}" />
-                    <Button Grid.Column="2" Width="32" Height="32" Margin="0,0,3,0" FontSize="11" Content="&#xE711;"
-                            Command="{Binding ClearSearchCommand}" ToolTip="Suche leeren">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SearchText}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </Grid>
-            </Border>
+                </views:SearchView.Style>
+            </views:SearchView>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Style="{StaticResource BehindDialog}">
                 <Border Height="40" Padding="4" Margin="0,0,10,0" CornerRadius="10" Background="{StaticResource GlassDark}"

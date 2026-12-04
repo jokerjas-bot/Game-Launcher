@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using GameLauncher.App.Imaging;
 using GameLauncher.App.Services;
 using GameLauncher.App.ViewModels;
+using GameLauncher.App.Views;
 
 namespace GameLauncher.App;
 
@@ -44,6 +45,9 @@ public partial class MainWindow : Window
         DataContext = _viewModel = viewModel;
         _viewModel.PropertyChanged += OnViewModelChanged;
     }
+
+    /// <summary>Das Suchfeld der gezeigten Ansicht.</summary>
+    private SearchView Search => _viewModel.ShowAsList ? ListSearch : HeaderSearch;
 
     /// <summary>Holt das Fenster nach vorn, auch wenn es minimiert ist.</summary>
     public void BringToFront()
@@ -112,11 +116,10 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            SearchBox.Focus();
-            SearchBox.SelectAll();
+            Search.Activate();
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocused)
+        else if (e.Key == Key.Escape && Search.IsKeyboardFocusWithin)
         {
             _viewModel.SearchText = "";
             e.Handled = true;
