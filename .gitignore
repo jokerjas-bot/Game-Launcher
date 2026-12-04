@@ -483,8 +483,9 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# Fertig gebaute Testversionen
+# Fertig gebaute Programme und Installer
 /dist/
+/release/
 
 # Die Standardregel *.app würde unter Windows auch diesen Quellordner ausschließen
 !/src/GameLauncher.App/

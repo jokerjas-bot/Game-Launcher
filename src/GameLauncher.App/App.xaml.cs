@@ -20,6 +20,8 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showRequest;
     private RegisteredWaitHandle? _showRegistration;
+    private EventWaitHandle? _quitRequest;
+    private RegisteredWaitHandle? _quitRegistration;
     private LauncherDatabase? _database;
     private LauncherSettings? _settings;
     private MainViewModel? _viewModel;
@@ -65,6 +67,11 @@ public partial class App : Application
 
         _showRegistration = ThreadPool.RegisterWaitForSingleObject(
             _showRequest, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        // Damit beendet der Installer die App sauber, bevor er ihre Dateien ersetzt (installer/GameLauncher.iss).
+        _quitRequest = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Quit");
+        _quitRegistration = ThreadPool.RegisterWaitForSingleObject(
+            _quitRequest, (_, _) => Dispatcher.BeginInvoke(Quit), null, Timeout.Infinite, executeOnlyOnce: true);
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
@@ -77,6 +84,8 @@ public partial class App : Application
     {
         _showRegistration?.Unregister(null);
         _showRequest?.Dispose();
+        _quitRegistration?.Unregister(null);
+        _quitRequest?.Dispose();
         _tray?.Dispose();
         _viewModel?.StopMonitoring();
         _database?.Dispose();
