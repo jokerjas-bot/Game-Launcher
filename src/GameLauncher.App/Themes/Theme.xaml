@@ -150,6 +150,35 @@
         </Setter>
     </Style>
 
+    <!-- Auswahlzeile mit Häkchen in einem Aufklappmenü -->
+    <Style x:Key="MenuOption" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Frame" Background="Transparent" CornerRadius="6" Padding="10,8">
+                        <DockPanel>
+                            <TextBlock x:Name="Mark" Width="28" Style="{StaticResource Icon}" FontSize="12" TextAlignment="Left"
+                                       Foreground="{StaticResource Accent}" Text="&#xE73E;" Visibility="Hidden" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{StaticResource SurfaceHover}" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />

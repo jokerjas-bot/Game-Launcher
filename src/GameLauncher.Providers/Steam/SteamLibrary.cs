@@ -44,7 +44,7 @@ public sealed class SteamLibrary(string steamPath)
         {
             try
             {
-                var folders = VdfText.Parse(ReadShared(index))["libraryfolders"];
+                var folders = VdfText.Parse(SharedFile.ReadText(index))["libraryfolders"];
                 // Ältere Steam-Versionen schreiben den Pfad direkt als Wert statt in einen Block.
                 libraries.AddRange(folders?.Children
                     .Select(c => c.Value.GetString("path") ?? (int.TryParse(c.Key, out _) ? c.Value.Value : null))
@@ -66,7 +66,7 @@ public sealed class SteamLibrary(string steamPath)
     {
         try
         {
-            var state = VdfText.Parse(ReadShared(file))["AppState"];
+            var state = VdfText.Parse(SharedFile.ReadText(file))["AppState"];
             var name = state?.GetString("name")?.Trim();
             var installDir = state?.GetString("installdir");
             if (state is null || string.IsNullOrEmpty(name) || string.IsNullOrEmpty(installDir)
@@ -97,7 +97,7 @@ public sealed class SteamLibrary(string steamPath)
     {
         try
         {
-            using var stream = OpenShared(Path.Combine(steamPath, "appcache", "appinfo.vdf"));
+            using var stream = SharedFile.Open(Path.Combine(steamPath, "appcache", "appinfo.vdf"));
             return SteamAppInfo.Read(stream, appIds);
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -148,15 +148,5 @@ public sealed class SteamLibrary(string steamPath)
         return new[] { "library_600x900.jpg", "library_capsule.jpg" }
             .SelectMany(name => Directory.EnumerateFiles(folder, name, SearchOption.AllDirectories))
             .ToList();
-    }
-
-    /// <summary>Steam schreibt parallel in diese Dateien, deshalb ohne exklusive Sperre öffnen.</summary>
-    private static FileStream OpenShared(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-    private static string ReadShared(string path)
-    {
-        using var reader = new StreamReader(OpenShared(path));
-        return reader.ReadToEnd();
     }
 }

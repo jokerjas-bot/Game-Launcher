@@ -1,6 +1,6 @@
 namespace GameLauncher.App.ViewModels;
 
-internal static class RelativeDate
+public static class RelativeDate
 {
     public static string Format(DateTime time, DateTime now) => (now.Date - time.Date).Days switch
     {

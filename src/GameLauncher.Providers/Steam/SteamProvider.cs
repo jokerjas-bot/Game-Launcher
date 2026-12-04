@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using GameLauncher.Core;
 using GameLauncher.Core.Models;
+using GameLauncher.Core.Services;
 using Microsoft.Win32;
 
 namespace GameLauncher.Providers.Steam;
@@ -10,6 +11,7 @@ public sealed class SteamProvider : IStoreProvider
 {
     public const string ProviderId = "steam";
 
+    private const string ClientProcess = "steam.exe";
     private const string SteamKey = @"HKEY_CURRENT_USER\Software\Valve\Steam";
     private static readonly TimeSpan ClientStartTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -57,8 +59,8 @@ public sealed class SteamProvider : IStoreProvider
     }
 
     /// <summary>Steam pflegt diesen Wert selbst, ein Zugriff auf den Spielprozess ist nicht nötig.</summary>
-    public bool IsRunning(Game game) =>
-        Registry.GetValue($@"{SteamKey}\Apps\{game.StoreId}", "Running", 0) is 1 && IsClientProcessAlive();
+    public bool IsRunning(Game game, ProcessSnapshot processes) =>
+        Registry.GetValue($@"{SteamKey}\Apps\{game.StoreId}", "Running", 0) is 1 && processes.Contains(ClientProcess);
 
     private static async Task WaitForClientAsync(CancellationToken cancellationToken)
     {
@@ -85,22 +87,10 @@ public sealed class SteamProvider : IStoreProvider
     {
         const string key = $@"{SteamKey}\ActiveProcess";
         return Registry.GetValue(key, "ActiveUser", 0) is int user && user != 0
-               && Registry.GetValue(key, "pid", 0) is int pid && SteamProcessIds().Contains(pid);
+               && Registry.GetValue(key, "pid", 0) is int pid && ProcessSnapshot.Capture().IdsOf(ClientProcess).Contains(pid);
     }
 
-    private static bool IsClientProcessAlive() => SteamProcessIds().Count > 0;
-
-    private static List<int> SteamProcessIds()
-    {
-        var ids = new List<int>();
-        foreach (var process in Process.GetProcessesByName("steam"))
-        {
-            ids.Add(process.Id);
-            process.Dispose();
-        }
-
-        return ids;
-    }
+    private static bool IsClientProcessAlive() => ProcessSnapshot.Capture().Contains(ClientProcess);
 
     private static string? FindSteamExe()
     {

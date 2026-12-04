@@ -8,6 +8,8 @@ public sealed record ScanResult(IReadOnlyList<Game> Games, IReadOnlyList<string>
 /// <summary>Führt die Spiele aller Provider zu einer einzigen Bibliothek zusammen.</summary>
 public sealed class LibraryService(IReadOnlyList<IStoreProvider> providers)
 {
+    public IReadOnlyList<IStoreProvider> Providers => providers;
+
     public IStoreProvider ProviderFor(Game game) => providers.First(p => p.Id == game.ProviderId);
 
     public async Task<ScanResult> ScanAsync(CancellationToken cancellationToken = default)

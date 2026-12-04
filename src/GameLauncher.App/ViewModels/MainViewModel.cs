@@ -17,7 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static readonly TimeSpan InfoDuration = TimeSpan.FromSeconds(5);
 
     /// <summary>Danach gilt ein Start als abgebrochen, z. B. weil im Store-Client eine Rückfrage geschlossen wurde.</summary>
-    private static readonly TimeSpan LaunchGracePeriod = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan LaunchGracePeriod = TimeSpan.FromSeconds(90);
 
     private readonly LibraryService _library;
     private readonly CoverService _covers;
@@ -34,7 +34,12 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _sortByRecent;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFiltered))]
     private bool _showSoftware;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFiltered))]
+    private StoreFilterOption _storeFilter;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
@@ -57,6 +62,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _library = library;
         _covers = covers;
+        StoreFilters = [new(null, "Alle Spiele"), .. library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
+        _storeFilter = StoreFilters[0];
         _view = (ListCollectionView)CollectionViewSource.GetDefaultView(_tiles);
         _view.Filter = item => IsVisible((GameTileViewModel)item);
         ApplySorting();
@@ -68,6 +75,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ICollectionView Games => _view;
+
+    public IReadOnlyList<StoreFilterOption> StoreFilters { get; }
+
+    /// <summary>Ob die Anzeige vom Normalfall abweicht; hebt den Filterknopf hervor.</summary>
+    public bool IsFiltered => ShowSoftware || StoreFilter.ProviderId is not null;
 
     /// <summary>Im Hintergrund wird nichts abgefragt, damit der Launcher neben einem Spiel keine Leistung kostet.</summary>
     public bool IsWindowVisible
@@ -145,6 +157,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnShowSoftwareChanged(bool value) => RefreshView();
 
+    /// <summary>Strg+Klick hebt in WPF die Auswahl auf; dann wieder alle Spiele zeigen.</summary>
+    partial void OnStoreFilterChanged(StoreFilterOption value)
+    {
+        if (value is null)
+        {
+            StoreFilter = StoreFilters[0];
+            return;
+        }
+
+        RefreshView();
+    }
+
     partial void OnSortByRecentChanged(bool value) => ApplySorting();
 
     /// <summary>Vorhandene Kacheln bleiben erhalten, damit Cover und Auswahl beim Einlesen nicht flackern.</summary>
@@ -183,11 +207,15 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var tiles = _tiles.ToList();
-            var running = await Task.Run(() => tiles
-                .Select(t => t.Game)
-                .Where(g => _library.ProviderFor(g).IsRunning(g))
-                .Select(g => g.Key)
-                .ToHashSet());
+            var running = await Task.Run(() =>
+            {
+                var processes = ProcessSnapshot.Capture();
+                return tiles
+                    .Select(t => t.Game)
+                    .Where(g => _library.ProviderFor(g).IsRunning(g, processes))
+                    .Select(g => g.Key)
+                    .ToHashSet();
+            });
 
             foreach (var tile in tiles)
             {
@@ -210,8 +238,11 @@ public sealed partial class MainViewModel : ObservableObject
     private static bool HasLaunchExpired(GameTileViewModel tile) =>
         tile.State == PlayState.Launching && DateTime.UtcNow - tile.LaunchedAt > LaunchGracePeriod;
 
-    private bool IsVisible(GameTileViewModel tile) =>
-        (ShowSoftware || tile.Game.Kind == EntryKind.Game) && MatchesSearch(tile.Title, SearchText);
+    private bool IsVisible(GameTileViewModel tile) => PassesFilter(tile) && MatchesSearch(tile.Title, SearchText);
+
+    private bool PassesFilter(GameTileViewModel tile) =>
+        (ShowSoftware || tile.Game.Kind == EntryKind.Game)
+        && (StoreFilter.ProviderId is null || StoreFilter.ProviderId == tile.Game.ProviderId);
 
     /// <summary>Jedes eingegebene Wort muss vorkommen; Groß-/Kleinschreibung und Akzente sind egal.</summary>
     private static bool MatchesSearch(string title, string search) =>
@@ -239,14 +270,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void UpdateSummary()
     {
-        var total = _tiles.Count(t => ShowSoftware || t.Game.Kind == EntryKind.Game);
+        var total = _tiles.Count(PassesFilter);
         var shown = _view.Count;
         CountText = shown == total ? $"{total}" : $"{shown} von {total}";
         EmptyText = (shown, total, IsScanning) switch
         {
             ( > 0, _, _) => null,
             (_, _, true) => "Spiele werden gesucht …",
-            (_, 0, _) => "Keine installierten Spiele gefunden.",
+            (_, 0, _) => StoreFilter.ProviderId is null ? "Keine installierten Spiele gefunden." : $"Keine installierten Spiele von {StoreFilter.Name}.",
             _ => $"Kein Spiel passt zu „{SearchText.Trim()}“.",
         };
     }

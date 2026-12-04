@@ -29,6 +29,15 @@ public sealed record Game
     /// <summary>Der Store-Client hat ein ausstehendes Update gemeldet.</summary>
     public bool UpdatePending { get; init; }
 
+    /// <summary>Programmdatei, deren Symbol als Ersatz für ein fehlendes Cover dient.</summary>
+    public string? ExecutablePath { get; init; }
+
+    /// <summary>Eindeutige Prozessnamen laut Store, z. B. "VALORANT-Win64-Shipping.exe".</summary>
+    public IReadOnlyList<string> ProcessNames { get; init; } = [];
+
+    /// <summary>Im Spielordner gefundene Programmdateien. Ihre Namen können auch anderswo vorkommen.</summary>
+    public IReadOnlyList<string> InstalledExecutables { get; init; } = [];
+
     /// <summary>Bereits auf dem PC vorhandene Cover, bestes zuerst.</summary>
     public IReadOnlyList<string> LocalCovers { get; init; } = [];
 

@@ -73,9 +73,12 @@
                             <!-- Ersatz, solange kein Cover da ist -->
                             <Border CornerRadius="10" Background="{StaticResource Surface}" BorderThickness="1"
                                     BorderBrush="{StaticResource Line}">
-                                <TextBlock Margin="16" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
-                                           FontFamily="{StaticResource DisplayFont}" FontSize="19"
-                                           Foreground="{StaticResource TextMuted}" Text="{Binding Title}" />
+                                <StackPanel Margin="16" VerticalAlignment="Center">
+                                    <Image MaxWidth="96" Margin="0,0,0,16" Source="{Binding Icon}"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontFamily="{StaticResource DisplayFont}"
+                                               FontSize="19" Foreground="{StaticResource TextMuted}" Text="{Binding Title}" />
+                                </StackPanel>
                             </Border>
 
                             <Border CornerRadius="10" RenderOptions.BitmapScalingMode="HighQuality">

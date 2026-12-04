@@ -28,6 +28,10 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
     [ObservableProperty]
     private ImageSource? _cover;
 
+    /// <summary>Symbol der Spiel-EXE, falls es nirgends ein Cover gibt.</summary>
+    [ObservableProperty]
+    private ImageSource? _icon;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Subtitle), nameof(PlayLabel), nameof(CanPlay), nameof(ShowUpdateBadge))]
     private PlayState _state;
@@ -73,6 +77,11 @@ public sealed partial class GameTileViewModel(Game game) : ObservableObject
         if (local is null || local.OriginalWidth < SharpCoverWidth)
         {
             await TryShowAsync(await covers.DownloadAsync(Game));
+        }
+
+        if (Cover is null && Game.ExecutablePath is { } executable)
+        {
+            Icon = await ExecutableIcon.LoadAsync(executable);
         }
     }
 

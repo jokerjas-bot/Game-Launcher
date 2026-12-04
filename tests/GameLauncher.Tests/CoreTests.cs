@@ -1,5 +1,4 @@
 using System.Net;
-using GameLauncher.Core;
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
 
@@ -27,26 +26,6 @@ public class LibraryServiceTests
 
         Assert.Equal("Mario", Assert.Single(result.Games).Title);
         Assert.Equal(["kaputt"], result.FailedStores);
-    }
-
-    private sealed class FakeProvider(string id, params string[] titles) : IStoreProvider
-    {
-        public bool Fails { get; init; }
-
-        public string Id => id;
-
-        public string DisplayName => id;
-
-        public bool IsInstalled => true;
-
-        public IReadOnlyList<Game> DetectGames(CancellationToken cancellationToken = default) => Fails
-            ? throw new InvalidOperationException("Testfehler")
-            : titles.Select(t => new Game { ProviderId = id, StoreId = t, Title = t, InstallDirectory = "" }).ToList();
-
-        public Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        public bool IsRunning(Game game) => false;
     }
 }
 

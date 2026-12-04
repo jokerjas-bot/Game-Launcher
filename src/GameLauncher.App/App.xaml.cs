@@ -1,8 +1,9 @@
-﻿using System.Net.Http;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
 using GameLauncher.App.ViewModels;
 using GameLauncher.Core.Services;
+using GameLauncher.Providers.Epic;
 using GameLauncher.Providers.Steam;
 
 namespace GameLauncher.App;
@@ -31,7 +32,7 @@ public partial class App : Application
         }
 
         // Weitere Stores werden hier eingetragen.
-        var library = new LibraryService([new SteamProvider()]);
+        var library = new LibraryService([new SteamProvider(), new EpicProvider()]);
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         var covers = new CoverService(http, AppPaths.Covers);
 

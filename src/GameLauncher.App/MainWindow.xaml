@@ -107,14 +107,29 @@
                                      IsChecked="{Binding SortByRecent}" />
                     </StackPanel>
                 </Border>
-                <ToggleButton x:Name="FilterButton" Style="{StaticResource IconButton}" Content="&#xE71C;" ToolTip="Anzeige"
-                              AutomationProperties.Name="Anzeige" />
+                <ToggleButton x:Name="FilterButton" Content="&#xE71C;" ToolTip="Anzeige filtern" AutomationProperties.Name="Anzeige filtern">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFiltered}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
                 <Popup PlacementTarget="{Binding ElementName=FilterButton}" Placement="Bottom" VerticalOffset="6"
                        AllowsTransparency="True" StaysOpen="False"
                        IsOpen="{Binding IsChecked, ElementName=FilterButton}">
                     <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                            CornerRadius="10" Padding="16,14">
-                        <CheckBox Content="Programme und Server anzeigen" IsChecked="{Binding ShowSoftware}" />
+                            CornerRadius="10" Padding="8">
+                        <StackPanel>
+                            <ListBox ItemsSource="{Binding StoreFilters}" SelectedItem="{Binding StoreFilter}" DisplayMemberPath="Name"
+                                     ItemContainerStyle="{StaticResource MenuOption}" Background="Transparent" BorderThickness="0"
+                                     AutomationProperties.Name="Store" />
+                            <Rectangle Height="1" Margin="8" Fill="{StaticResource Line}" />
+                            <CheckBox Margin="10,4,14,8" Content="Programme und Server anzeigen" IsChecked="{Binding ShowSoftware}" />
+                        </StackPanel>
                     </Border>
                 </Popup>
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshCommand}"

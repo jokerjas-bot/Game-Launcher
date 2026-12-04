@@ -1,4 +1,5 @@
 using GameLauncher.Core.Models;
+using GameLauncher.Core.Services;
 
 namespace GameLauncher.Core;
 
@@ -26,7 +27,7 @@ public interface IStoreProvider
     Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Ob das Spiel gerade läuft. Muss schnell sein, da regelmäßig aufgerufen.</summary>
-    bool IsRunning(Game game);
+    bool IsRunning(Game game, ProcessSnapshot processes);
 }
 
 /// <summary>Startfehler, dessen Meldung direkt in der Oberfläche angezeigt werden darf.</summary>
