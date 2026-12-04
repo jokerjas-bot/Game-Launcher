@@ -84,6 +84,16 @@ public sealed class EpicLibraryTests : IDisposable
     }
 
     [Fact]
+    public void NeuerLauncher_ErkenntStarterFuerRiotSpiele()
+    {
+        var entry = Entry("A", "Rakete", version: "1");
+        WriteJournal(entry[..^1] + ",\"launchCommand\":\"--launch-product=valorant --launch-patchline=live --thirdparty\"}");
+        InstallGame("Rakete");
+
+        Assert.Equal("riot:valorant.live", Assert.Single(Read()).StarterForKey);
+    }
+
+    [Fact]
     public void AlterLauncher_LiestManifesteUndGleichtSieAb()
     {
         WriteManifest("Eins", "Spiel Eins");

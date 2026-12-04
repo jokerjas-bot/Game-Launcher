@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
+using GameLauncher.Providers.Riot;
 
 namespace GameLauncher.Providers.Epic;
 
@@ -11,10 +13,11 @@ namespace GameLauncher.Providers.Epic;
 /// </summary>
 /// <param name="modernData">Datenordner des neuen Launchers, z. B. %LOCALAPPDATA%\com.epicgames.eglv2.</param>
 /// <param name="legacyData">Gemeinsamer Epic-Ordner des alten Launchers, z. B. C:\ProgramData\Epic.</param>
-public sealed class EpicLibrary(string modernData, string legacyData)
+public sealed partial class EpicLibrary(string modernData, string legacyData)
 {
     private sealed record Installation(
-        string Namespace, string ItemId, string AppName, string Directory, string Executable, string? Title, bool UpdatePending)
+        string Namespace, string ItemId, string AppName, string Directory, string Executable,
+        string? Arguments, string? Title, bool UpdatePending)
     {
         /// <summary>So bezeichnet Epic selbst ein Spiel; zugleich alles, was der Startlink braucht.</summary>
         public string StoreId => $"{Namespace}:{ItemId}:{AppName}";
@@ -75,7 +78,8 @@ public sealed class EpicLibrary(string modernData, string legacyData)
         && entry.Text("artifactId") is { Length: > 0 } appName
         && entry.Text("dir") is { Length: > 0 } directory
         && entry.Text("launchExecutable") is { Length: > 0 } executable
-            ? new Installation(catalogNamespace, itemId, appName, directory, executable, null, !entry.IsTrue("complete"))
+            ? new Installation(catalogNamespace, itemId, appName, directory, executable,
+                entry.Text("launchCommand"), null, !entry.IsTrue("complete"))
             : null;
 
     private IEnumerable<Installation> ReadLegacy()
@@ -112,7 +116,7 @@ public sealed class EpicLibrary(string modernData, string legacyData)
             }
 
             return new Installation(catalogNamespace, itemId, appName, directory, executable,
-                item.Text("DisplayName")?.Trim(), item.IsTrue("bIsIncompleteInstall"));
+                item.Text("LaunchCommand"), item.Text("DisplayName")?.Trim(), item.IsTrue("bIsIncompleteInstall"));
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -168,6 +172,7 @@ public sealed class EpicLibrary(string modernData, string legacyData)
                 InstalledExecutables = GameExecutables.FindNames(directory),
                 LocalCovers = details?.LocalCovers ?? [],
                 RemoteCovers = details?.RemoteCovers ?? [],
+                StarterForKey = FindRiotProduct(installation.Arguments),
             };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -176,6 +181,15 @@ public sealed class EpicLibrary(string modernData, string legacyData)
             return null;
         }
     }
+
+    /// <summary>Riot-Spiele liegen bei Epic nur als kleiner Starter mit Riot-Startparametern.</summary>
+    private static string? FindRiotProduct(string? arguments) =>
+        RiotArguments().Match(arguments ?? "") is { Success: true } match
+            ? RiotProvider.KeyFor(match.Groups[1].Value, match.Groups[2].Value)
+            : null;
+
+    [GeneratedRegex(@"--launch-product=([\w-]+)\s+--launch-patchline=([\w-]+)")]
+    private static partial Regex RiotArguments();
 
     /// <summary>Letzte Spielzeitpunkte aller auf diesem PC genutzten Epic-Konten; der jeweils neueste zählt.</summary>
     private Dictionary<string, DateTimeOffset> ReadLastPlayed()

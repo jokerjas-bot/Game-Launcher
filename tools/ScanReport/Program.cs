@@ -2,10 +2,11 @@
 using GameLauncher.Core.Models;
 using GameLauncher.Core.Services;
 using GameLauncher.Providers.Epic;
+using GameLauncher.Providers.Riot;
 using GameLauncher.Providers.Steam;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-var library = new LibraryService([new SteamProvider(), new EpicProvider()]);
+var library = new LibraryService([new SteamProvider(), new EpicProvider(), new RiotProvider()]);
 var result = await library.ScanAsync();
 
 foreach (var group in result.Games.GroupBy(g => g.Kind).OrderBy(g => g.Key))

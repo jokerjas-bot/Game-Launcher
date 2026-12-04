@@ -44,6 +44,12 @@ public sealed record Game
     /// <summary>Öffentliche Bildadressen für ein besseres oder fehlendes Cover, beste zuerst.</summary>
     public IReadOnlyList<Uri> RemoteCovers { get; init; } = [];
 
+    /// <summary>
+    /// Schlüssel des eigentlichen Spiels, falls dieser Eintrag nur ein Starter dafür ist.
+    /// Beispiel: VALORANT bei Epic startet lediglich den Riot Client.
+    /// </summary>
+    public string? StarterForKey { get; init; }
+
     /// <summary>Eindeutiger, dauerhaft stabiler Schlüssel über alle Stores hinweg.</summary>
     public string Key => $"{ProviderId}:{StoreId}";
 }
