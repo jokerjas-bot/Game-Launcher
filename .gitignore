@@ -488,4 +488,3 @@ $RECYCLE.BIN/
 
 # Die Standardregel *.app würde unter Windows auch diesen Quellordner ausschließen
 !/src/GameLauncher.App/
-dist-neu/
