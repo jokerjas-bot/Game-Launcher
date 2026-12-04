@@ -1,0 +1,233 @@
+using System.Text;
+using GameLauncher.Core.Models;
+using GameLauncher.Providers.Steam;
+
+namespace GameLauncher.Tests;
+
+public class VdfTextTests
+{
+    [Fact]
+    public void LiestVerschachtelteBloeckeUndMaskiertePfade()
+    {
+        var root = VdfText.Parse("""
+            // Kommentar
+            "libraryfolders"
+            {
+                "0" { "path" "C:\\Program Files (x86)\\Steam" "label" "" }
+                "1" { "path" "D:\\SteamLibrary" }
+            }
+            """);
+
+        var folders = root["LibraryFolders"]!;
+        Assert.Equal(@"C:\Program Files (x86)\Steam", folders["0"]!.GetString("path"));
+        Assert.Equal("", folders["0"]!.GetString("label"));
+        Assert.Equal(@"D:\SteamLibrary", folders["1"]!.GetString("path"));
+    }
+
+    [Theory]
+    [InlineData("\"a\" {")]
+    [InlineData("\"a\"")]
+    [InlineData("\"a")]
+    [InlineData("}")]
+    [InlineData("\"a\" }")]
+    public void MeldetKaputteDateien(string text) => Assert.Throws<FormatException>(() => VdfText.Parse(text));
+}
+
+public class SteamAppInfoTests
+{
+    [Theory]
+    [InlineData(28)]
+    [InlineData(29)]
+    public void LiestArtUndCoverNurFuerGesuchteApps(int version)
+    {
+        using var stream = BuildAppInfo(version);
+
+        var result = SteamAppInfo.Read(stream, new HashSet<uint> { 20, 99 });
+
+        var details = Assert.Single(result).Value;
+        Assert.Equal("Tool", details.Type);
+        Assert.Equal(["abc/library_capsule_2x.jpg", "abc/library_capsule.jpg"], details.CoverPaths);
+    }
+
+    [Fact]
+    public void LehntUnbekannteVersionAb() =>
+        Assert.Throws<FormatException>(() => SteamAppInfo.Read(new MemoryStream(new byte[64]), new HashSet<uint> { 1 }));
+
+    private static MemoryStream BuildAppInfo(int version)
+    {
+        var keys = new List<string>();
+        var stream = new MemoryStream();
+        var writer = new BinaryWriter(stream);
+        writer.Write(version == 29 ? 0x07564429u : 0x07564428u);
+        writer.Write(1u);
+        if (version == 29)
+        {
+            writer.Write(0L);
+        }
+
+        WriteEntry(10, "Game");
+        WriteEntry(20, "Tool");
+        writer.Write(0u);
+
+        if (version == 29)
+        {
+            var tableOffset = stream.Position;
+            writer.Write((uint)keys.Count);
+            keys.ForEach(k => WriteText(writer, k));
+            stream.Position = 8;
+            writer.Write(tableOffset);
+        }
+
+        stream.Position = 0;
+        return stream;
+
+        void WriteEntry(uint appId, string type)
+        {
+            using var body = new MemoryStream();
+            var w = new BinaryWriter(body);
+            w.Write(new byte[60]);
+            Open(w, "appinfo");
+            w.Write((byte)2); Key(w, "appid"); w.Write((int)appId);
+            Open(w, "common");
+            w.Write((byte)1); Key(w, "type"); WriteText(w, type);
+            Open(w, "library_assets_full");
+            Open(w, "library_capsule");
+            foreach (var (name, file) in new[] { ("image", "abc/library_capsule.jpg"), ("image2x", "abc/library_capsule_2x.jpg") })
+            {
+                Open(w, name);
+                w.Write((byte)1); Key(w, "english"); WriteText(w, file);
+                w.Write((byte)8);
+            }
+
+            w.Write(new byte[] { 8, 8, 8, 8, 8 });
+            writer.Write(appId);
+            writer.Write((uint)body.Length);
+            writer.Write(body.ToArray());
+        }
+
+        void Open(BinaryWriter w, string key)
+        {
+            w.Write((byte)0);
+            Key(w, key);
+        }
+
+        void Key(BinaryWriter w, string key)
+        {
+            if (version == 28)
+            {
+                WriteText(w, key);
+                return;
+            }
+
+            if (!keys.Contains(key))
+            {
+                keys.Add(key);
+            }
+
+            w.Write(keys.IndexOf(key));
+        }
+    }
+
+    private static void WriteText(BinaryWriter writer, string text)
+    {
+        writer.Write(Encoding.UTF8.GetBytes(text));
+        writer.Write((byte)0);
+    }
+}
+
+public sealed class SteamLibraryTests : IDisposable
+{
+    private readonly TempFolder _steam = new();
+    private readonly TempFolder _second = new();
+
+    [Fact]
+    public void FindetSpieleInAllenBibliotheken()
+    {
+        AddGame(_steam, 1, "Erstes Spiel ", "Eins", flags: 4);
+        AddGame(_second, 2, "Zweites Spiel™", "Zwei", flags: 6, lastPlayed: 1794601116);
+        LinkSecondLibrary();
+
+        var games = Read();
+
+        Assert.Equal(2, games.Count);
+        var first = games.Single(g => g.StoreId == "1");
+        Assert.Equal("Erstes Spiel", first.Title);
+        Assert.False(first.UpdatePending);
+        Assert.Null(first.LastPlayed);
+        var second = games.Single(g => g.StoreId == "2");
+        Assert.Equal("steam:2", second.Key);
+        Assert.True(second.UpdatePending);
+        Assert.Equal(1794601116, second.LastPlayed!.Value.ToUnixTimeSeconds());
+        Assert.StartsWith(_second.Path, second.InstallDirectory);
+    }
+
+    [Fact]
+    public void UeberspringtUnvollstaendigeKaputteUndGeloeschteEintraege()
+    {
+        AddGame(_steam, 1, "Wird gerade geladen", "Eins", flags: 1026);
+        AddGame(_steam, 2, "Ordner fehlt", "Zwei", flags: 4, createFolder: false);
+        AddGame(_steam, 228980, "Steamworks Common Redistributables", "Shared", flags: 4);
+        _steam.Write("steamapps/appmanifest_3.acf", "\"AppState\" { \"appid\" ");
+        AddGame(_steam, 4, "Gut", "Vier", flags: 4);
+
+        Assert.Equal("Gut", Assert.Single(Read()).Title);
+    }
+
+    [Fact]
+    public void FindetCoverImUnterordnerUndBevorzugtDieGrosseFassung()
+    {
+        AddGame(_steam, 1, "Spiel", "Eins", flags: 4);
+        _steam.Write("appcache/librarycache/1/hash1/library_capsule.jpg", "x");
+        _steam.Write("appcache/librarycache/1/library_600x900.jpg", "x");
+
+        var game = Assert.Single(Read());
+
+        Assert.Equal(["library_600x900.jpg", "library_capsule.jpg"], game.LocalCovers.Select(Path.GetFileName));
+        Assert.All(game.RemoteCovers, uri => Assert.Equal("https", uri.Scheme));
+    }
+
+    [Fact]
+    public void GiltOhneAppInfoAlsSpiel()
+    {
+        AddGame(_steam, 1, "Spiel", "Eins", flags: 4);
+        _steam.Write("appcache/appinfo.vdf", "kaputt");
+
+        Assert.Equal(EntryKind.Game, Assert.Single(Read()).Kind);
+    }
+
+    private IReadOnlyList<Game> Read() => new SteamLibrary(_steam.Path).ReadGames();
+
+    private void LinkSecondLibrary() => _steam.Write("steamapps/libraryfolders.vdf", $$"""
+        "libraryfolders"
+        {
+            "0" { "path" "{{_steam.Path.Replace(@"\", @"\\")}}" }
+            "1" { "path" "{{_second.Path.Replace(@"\", @"\\")}}" }
+            "2" { "path" "Z:\\gibt\\es\\nicht" }
+        }
+        """);
+
+    private static void AddGame(
+        TempFolder library, int appId, string name, string folder, int flags, long lastPlayed = 0, bool createFolder = true)
+    {
+        library.Write($"steamapps/appmanifest_{appId}.acf", $$"""
+            "AppState"
+            {
+                "appid" "{{appId}}"
+                "name" "{{name}}"
+                "StateFlags" "{{flags}}"
+                "installdir" "{{folder}}"
+                "LastPlayed" "{{lastPlayed}}"
+            }
+            """);
+        if (createFolder)
+        {
+            library.CreateFolder($"steamapps/common/{folder}");
+        }
+    }
+
+    public void Dispose()
+    {
+        _steam.Dispose();
+        _second.Dispose();
+    }
+}

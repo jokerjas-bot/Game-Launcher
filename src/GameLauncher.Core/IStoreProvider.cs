@@ -1,0 +1,33 @@
+using GameLauncher.Core.Models;
+
+namespace GameLauncher.Core;
+
+/// <summary>
+/// Anbindung eines Stores. Für einen weiteren Store genügt eine neue Implementierung,
+/// die beim Start der App registriert wird.
+/// </summary>
+public interface IStoreProvider
+{
+    string Id { get; }
+
+    string DisplayName { get; }
+
+    /// <summary>Ob der Store-Client auf diesem PC installiert ist.</summary>
+    bool IsInstalled { get; }
+
+    /// <summary>Liest die installierten Spiele neu ein.</summary>
+    IReadOnlyList<Game> DetectGames(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Startet das Spiel und bei Bedarf vorher den Client im Hintergrund.
+    /// Kehrt zurück, sobald der Startbefehl übergeben ist.
+    /// </summary>
+    /// <exception cref="LaunchException">Mit einer für den Nutzer lesbaren Meldung.</exception>
+    Task LaunchAsync(Game game, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Ob das Spiel gerade läuft. Muss schnell sein, da regelmäßig aufgerufen.</summary>
+    bool IsRunning(Game game);
+}
+
+/// <summary>Startfehler, dessen Meldung direkt in der Oberfläche angezeigt werden darf.</summary>
+public sealed class LaunchException(string message, Exception? inner = null) : Exception(message, inner);

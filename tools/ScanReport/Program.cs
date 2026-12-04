@@ -1,0 +1,23 @@
+﻿// Gibt die gefundenen Spiele als Text aus. Nur zum Prüfen der Erkennung, gehört nicht zum Release.
+using GameLauncher.Core.Models;
+using GameLauncher.Core.Services;
+using GameLauncher.Providers.Steam;
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+var library = new LibraryService([new SteamProvider()]);
+var result = await library.ScanAsync();
+
+foreach (var group in result.Games.GroupBy(g => g.Kind).OrderBy(g => g.Key))
+{
+    Console.WriteLine($"== {(group.Key == EntryKind.Game ? "Spiele" : "Programme (ausgeblendet)")}: {group.Count()}");
+    foreach (var game in group)
+    {
+        Console.WriteLine($"{game.Key,-15} {game.Title,-42} Cover lokal={game.LocalCovers.Count} online={game.RemoteCovers.Count} "
+                          + $"Update={(game.UpdatePending ? "ja" : "nein"),-4} zuletzt={game.LastPlayed?.LocalDateTime:dd.MM.yyyy}");
+    }
+}
+
+foreach (var store in result.FailedStores)
+{
+    Console.WriteLine($"FEHLER bei {store}, Details in {AppPaths.LogFile}");
+}
