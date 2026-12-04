@@ -7,6 +7,7 @@
         <ResourceDictionary Source="Theme.xaml" />
         <ResourceDictionary Source="Controls.xaml" />
         <ResourceDictionary Source="GameTile.xaml" />
+        <ResourceDictionary Source="GamePage.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
@@ -15,148 +16,25 @@
 
     <!-- Große Spielansicht; die negativen Ränder heben den Innenabstand des Dialograhmens auf -->
     <DataTemplate DataType="{x:Type vm:GameDetailsViewModel}">
-        <Grid Width="920" Margin="-28,-24">
-            <Border Height="330" VerticalAlignment="Top" CornerRadius="13,13,0,0" RenderOptions.BitmapScalingMode="HighQuality">
+        <Grid Width="940" Margin="-28,-24">
+            <Border Height="400" VerticalAlignment="Top" CornerRadius="13,13,0,0" RenderOptions.BitmapScalingMode="HighQuality">
                 <Border.Background>
                     <ImageBrush ImageSource="{Binding Background}" Stretch="UniformToFill" />
                 </Border.Background>
             </Border>
-            <Border Height="331" VerticalAlignment="Top" CornerRadius="13,13,0,0">
+            <Border Height="401" VerticalAlignment="Top" CornerRadius="13,13,0,0">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Offset="0" Color="#40151A1F" />
-                        <GradientStop Offset="0.45" Color="#A6151A1F" />
+                        <GradientStop Offset="0" Color="#00151A1F" />
+                        <GradientStop Offset="0.35" Color="#33151A1F" />
+                        <GradientStop Offset="0.75" Color="#D9151A1F" />
                         <GradientStop Offset="1" Color="#FF151A1F" />
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                <Grid Margin="32,96,32,28">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="232" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Grid Height="348" VerticalAlignment="Top">
-                        <Border CornerRadius="10" Background="{StaticResource SurfaceHover}" BorderThickness="1"
-                                BorderBrush="{StaticResource Line}">
-                            <StackPanel Margin="16" VerticalAlignment="Center">
-                                <Image MaxWidth="96" Margin="0,0,0,16" Source="{Binding Tile.Icon}" />
-                                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontFamily="{StaticResource DisplayFont}" FontSize="19"
-                                           Foreground="{StaticResource TextMuted}" Text="{Binding Tile.Title}" />
-                            </StackPanel>
-                        </Border>
-                        <Border CornerRadius="10" RenderOptions.BitmapScalingMode="HighQuality">
-                            <Border.Background>
-                                <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
-                            </Border.Background>
-                        </Border>
-                    </Grid>
-
-                    <StackPanel Grid.Column="1" Margin="32,0,0,0">
-                        <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap"
-                                   MaxHeight="86" TextTrimming="CharacterEllipsis" Text="{Binding Tile.Title}" />
-                        <TextBlock Margin="0,4,0,0" FontSize="14" Text="{Binding Subtitle}" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,22,0,0" DataContext="{Binding Tile}">
-                            <Button Style="{StaticResource PlayButton}" Width="196" Height="46" Focusable="True"
-                                    FocusVisualStyle="{StaticResource FocusRing}" Content="{Binding PlayLabel}"
-                                    IsEnabled="{Binding CanPlayOrStop}" Command="{Binding Owner.PlayOrStopCommand}" CommandParameter="{Binding}" />
-                            <Button Margin="12,0,0,0" Width="46" Height="46" ToolTip="{Binding FavoriteLabel}"
-                                    AutomationProperties.Name="{Binding FavoriteLabel}"
-                                    Command="{Binding Owner.ToggleFavoriteCommand}" CommandParameter="{Binding}">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource SquareButton}">
-                                        <Setter Property="Content" Value="&#xE734;" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
-                                                <Setter Property="Content" Value="&#xE735;" />
-                                                <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                            </Button>
-                            <Button Margin="8,0,0,0" Width="46" Height="46" Style="{StaticResource SquareButton}" Content="&#xE838;"
-                                    ToolTip="Ordner öffnen" AutomationProperties.Name="Ordner öffnen"
-                                    Command="{Binding Owner.OpenFolderCommand}" CommandParameter="{Binding}" />
-                            <Button Margin="8,0,0,0" Width="46" Height="46" Style="{StaticResource SquareButton}" Content="&#xE712;"
-                                    Tag="Menu" ContextMenu="{StaticResource GameMenu}" ToolTip="Mehr" AutomationProperties.Name="Mehr" />
-                        </StackPanel>
-
-                        <ItemsControl Margin="0,26,0,0" Focusable="False" ItemsSource="{Binding Statistics}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Rows="1" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <TextBlock FontSize="13" Foreground="{StaticResource TextMuted}" Text="{Binding Label}" />
-                                        <TextBlock Margin="0,3,0,0" FontFamily="{StaticResource DisplayFont}" FontSize="21"
-                                                   Text="{Binding Value}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Margin="0,22,0,0" FontSize="13.5" LineHeight="20" TextWrapping="Wrap" Text="{Binding Description}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Description}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-
-                        <Rectangle Height="1" Margin="0,22" Fill="{StaticResource Line}" />
-                        <ItemsControl Focusable="False" ItemsSource="{Binding Facts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,0,0,9">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock FontSize="13" Foreground="{StaticResource TextMuted}" Text="{Binding Label}" />
-                                        <TextBlock Grid.Column="1" FontSize="13" TextWrapping="Wrap" Text="{Binding Value}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Margin="0,16,0,10" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="SemiBold"
-                                   Text="Letzte Sitzungen" />
-                        <TextBlock FontSize="13" Foreground="{StaticResource TextMuted}"
-                                   Text="Noch keine. Ab jetzt merkt sich der Launcher, wann du spielst.">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Sessions.Count}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <ItemsControl Focusable="False" ItemsSource="{Binding Sessions}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <TextBlock DockPanel.Dock="Right" FontSize="13" Text="{Binding Value}" />
-                                        <TextBlock FontSize="13" Foreground="{StaticResource TextMuted}" Text="{Binding Label}" />
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Grid>
+                <ContentControl Margin="32,168,32,32" Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource GamePage}" />
             </ScrollViewer>
 
             <Button Margin="14" HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource TileButton}" FontSize="11"

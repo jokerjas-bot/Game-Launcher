@@ -16,7 +16,7 @@ public sealed record Fact(string Label, string Value);
 public sealed partial class GameDetailsViewModel : ObservableObject
 {
     private const int CoverWidth = 240;
-    private const int BackgroundWidth = 920;
+    private const int BackgroundWidth = 1600;
     private const int ShownSessions = 4;
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
@@ -27,8 +27,17 @@ public sealed partial class GameDetailsViewModel : ObservableObject
     [ObservableProperty]
     private ImageSource? _cover;
 
+    /// <summary>Szenenbild des Spiels; gibt es keines, das weichgezeichnete Cover.</summary>
     [ObservableProperty]
     private ImageSource? _background;
+
+    /// <summary>Weichgezeichnetes Bild, das dem ganzen Fenster die Farbstimmung des Spiels gibt.</summary>
+    [ObservableProperty]
+    private ImageSource? _backdrop;
+
+    /// <summary>Farbe des Startknopfs. Null, wenn die Bilder keine eigene Farbe haben.</summary>
+    [ObservableProperty]
+    private Brush? _accent;
 
     /// <summary>Persönliche Zahlen: Spielzeit, zuletzt gespielt, letzte Wochen.</summary>
     [ObservableProperty]
@@ -65,21 +74,47 @@ public sealed partial class GameDetailsViewModel : ObservableObject
 
     public string? Description => Tile.Game.Info.Description;
 
-    public Task LoadAsync() => Task.WhenAll(LoadCoverAsync(), LoadBackgroundAsync(), MeasureSizeAsync());
+    public Task LoadAsync() => Task.WhenAll(LoadCoverAsync(), LoadArtAsync(), MeasureSizeAsync());
 
     private async Task LoadCoverAsync()
     {
-        var covers = _services.Covers;
-        var path = covers.FindCustom(Tile.UserState.CustomCover) ?? covers.FindDownloaded(Tile.Game) ?? covers.FindLocal(Tile.Game);
-        Cover = path is not null && await CoverLoader.LoadAsync(path, CoverWidth) is { } loaded ? loaded.Image : Tile.Cover;
+        Cover = FindCover() is { } path && await CoverLoader.LoadAsync(path, CoverWidth) is { } loaded ? loaded.Image : Tile.Cover;
     }
 
-    private async Task LoadBackgroundAsync()
+    private string? FindCover()
     {
-        if (await _services.Covers.GetBackgroundAsync(Tile.Game) is { } path)
+        var covers = _services.Covers;
+        return covers.FindCustom(Tile.UserState.CustomCover) ?? covers.FindDownloaded(Tile.Game) ?? covers.FindLocal(Tile.Game);
+    }
+
+    /// <summary>Lädt nur Hintergrund und Farben, also alles, was der Startbereich über den Kacheln braucht.</summary>
+    public async Task LoadArtAsync()
+    {
+        var scene = await _services.Covers.GetBackgroundAsync(Tile.Game);
+        var cover = FindCover();
+        if ((scene ?? cover) is not { } path)
         {
-            Background = (await CoverLoader.LoadAsync(path, BackgroundWidth))?.Image;
+            return;
         }
+
+        var ambience = await Ambience.LoadAsync(path);
+        var accent = ambience?.Accent;
+        if (accent is null && cover is not null && cover != path)
+        {
+            accent = (await Ambience.LoadAsync(cover))?.Accent; // Viele Szenenbilder sind fast schwarz, das Cover ist es selten.
+        }
+
+        var image = scene is null ? null : (await CoverLoader.LoadAsync(scene, BackgroundWidth))?.Image;
+        Backdrop = ambience?.Backdrop;
+        Accent = accent is { } color ? CreateBrush(color) : null;
+        Background = image ?? Backdrop;
+    }
+
+    private static SolidColorBrush CreateBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Nennt der Store keine Größe, wird der Spielordner im Hintergrund zusammengezählt.</summary>
@@ -112,6 +147,9 @@ public sealed partial class GameDetailsViewModel : ObservableObject
                 break;
             case nameof(GameTileViewModel.HasCustomCover):
                 _ = LoadCoverAsync();
+                break;
+            case nameof(GameTileViewModel.Cover) when Background is null && Tile.Cover is not null:
+                _ = LoadArtAsync(); // Beim ersten Start trifft das Cover oft erst nach der Ansicht ein.
                 break;
             case nameof(GameTileViewModel.Game):
                 _installSize = Tile.Game.Info.InstallSize ?? _installSize;

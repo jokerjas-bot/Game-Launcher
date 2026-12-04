@@ -14,6 +14,12 @@
     <SolidColorBrush x:Key="Warning" Color="#FFB454" />
     <SolidColorBrush x:Key="Danger" Color="#FF6B6B" />
 
+    <!-- Durchscheinende Flächen, hinter denen das Bild des Spiels sichtbar bleibt -->
+    <SolidColorBrush x:Key="Glass" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="GlassHover" Color="#22FFFFFF" />
+    <SolidColorBrush x:Key="GlassLine" Color="#1CFFFFFF" />
+    <SolidColorBrush x:Key="GlassDark" Color="#800C0F12" />
+
     <!-- Schriften -->
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="DisplayFont">Bahnschrift, Segoe UI Semibold</FontFamily>
@@ -55,7 +61,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHover}" />
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource GlassHover}" />
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -76,7 +82,7 @@
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
         <Setter Property="FontSize" Value="10" />
         <Setter Property="Focusable" Value="False" />
-        <Setter Property="Tag" Value="{StaticResource SurfaceHover}" />
+        <Setter Property="Tag" Value="{StaticResource GlassHover}" />
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
@@ -96,16 +102,17 @@
         </Setter>
     </Style>
 
-    <!-- Umschalter "A–Z | Zuletzt gespielt" -->
+    <!-- Umschalter wie "A–Z | Zuletzt" -->
     <Style x:Key="Segment" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="12,0" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Frame" Background="Transparent" CornerRadius="6" Padding="14,0">
+                    <Border x:Name="Frame" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -113,7 +120,7 @@
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource Line}" />
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource GlassHover}" />
                             <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -191,7 +198,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
-                    <Border x:Name="Bar" Margin="3,0" CornerRadius="3" Background="{StaticResource Line}" />
+                    <Border x:Name="Bar" Margin="3,0" CornerRadius="3" Background="{StaticResource GlassHover}" />
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bar" Property="Background" Value="{StaticResource TextMuted}" />

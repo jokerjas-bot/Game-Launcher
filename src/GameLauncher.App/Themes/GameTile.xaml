@@ -20,15 +20,18 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="7">
+                    <Grid>
+                        <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="8" />
+                        <!-- Hellt jede Spielfarbe gleich auf -->
+                        <Border x:Name="Light" Background="White" CornerRadius="8" Opacity="0" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock x:Name="Symbol" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,9,0" Text="&#xF5B0;" />
                             <ContentPresenter VerticalAlignment="Center" />
                         </StackPanel>
-                    </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource AccentHover}" />
+                            <Setter TargetName="Light" Property="Opacity" Value="0.25" />
                         </Trigger>
                         <DataTrigger Binding="{Binding CanStop}" Value="True">
                             <Setter TargetName="Frame" Property="Background" Value="{StaticResource Danger}" />
@@ -37,7 +40,7 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Frame" Property="Background" Value="{StaticResource SurfaceHover}" />
                             <Setter TargetName="Symbol" Property="Visibility" Value="Collapsed" />
-                            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                            <Setter Property="Foreground" Value="{StaticResource Text}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -124,7 +127,7 @@
                             </Grid.RenderTransform>
 
                             <!-- Ersatz, solange kein Cover da ist -->
-                            <Border CornerRadius="10" Background="{StaticResource Surface}" BorderThickness="1"
+                            <Border CornerRadius="12" Background="{StaticResource Surface}" BorderThickness="1"
                                     BorderBrush="{StaticResource Line}">
                                 <StackPanel Margin="16" VerticalAlignment="Center">
                                     <Image MaxWidth="96" Margin="0,0,0,16" Source="{Binding Icon}"
@@ -134,14 +137,14 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border CornerRadius="10" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Border CornerRadius="12" RenderOptions.BitmapScalingMode="HighQuality">
                                 <Border.Background>
                                     <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
                                 </Border.Background>
                             </Border>
 
                             <Grid x:Name="Overlay" Opacity="0">
-                                <Border CornerRadius="10">
+                                <Border CornerRadius="12">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                             <GradientStop Offset="0.45" Color="#000C0F12" />
@@ -164,7 +167,9 @@
                                 <TextBlock Text="LÄUFT" />
                             </Border>
 
-                            <Border x:Name="Outline" CornerRadius="10" BorderThickness="2" BorderBrush="Transparent" />
+                            <!-- Feine Lichtkante trennt dunkle Cover vom Hintergrund -->
+                            <Border CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource GlassLine}" />
+                            <Border x:Name="Outline" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" />
 
                             <StackPanel Orientation="Horizontal" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top">
                                 <Button x:Name="StarButton" Style="{StaticResource TileButton}" Content="&#xE734;" Visibility="Hidden"
@@ -228,6 +233,76 @@
                             <Setter TargetName="RunningBadge" Property="Visibility" Value="Visible" />
                             <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Accent}" />
                             <Setter TargetName="Subtitle" Property="Foreground" Value="{StaticResource Accent}" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Zeile der Listenansicht -->
+    <Style x:Key="GameRow" TargetType="ListBoxItem">
+        <Setter Property="ContextMenu" Value="{StaticResource GameMenu}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Frame" Height="66" Margin="0,0,0,2" Padding="8,0,10,0" CornerRadius="10" BorderThickness="1.5"
+                            BorderBrush="Transparent" Background="Transparent">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="36" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid x:Name="Art" Height="52" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Border CornerRadius="5" Background="{StaticResource SurfaceHover}">
+                                    <Image Margin="5" Source="{Binding Icon}" />
+                                </Border>
+                                <Border CornerRadius="5">
+                                    <Border.Background>
+                                        <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Margin="13,0,8,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="Title" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource Text}" Text="{Binding Title}" />
+                                <TextBlock x:Name="Subtitle" Margin="0,2,0,0" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource TextMuted}" Text="{Binding Subtitle}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Warning}" Text="&#xE896;"
+                                           ToolTip="Update verfügbar" Visibility="{Binding ShowUpdateBadge, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Style="{StaticResource Icon}" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource TextMuted}"
+                                           Text="&#xE735;" ToolTip="Favorit"
+                                           Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}" />
+                                <Ellipse x:Name="RunningDot" Width="8" Height="8" Margin="8,0,0,0" Fill="{StaticResource Accent}"
+                                         Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                            <Setter TargetName="Art" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="Title" Property="Foreground" Value="{StaticResource TextMuted}" />
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource Glass}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{StaticResource GlassHover}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource GlassLine}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PlayState.Launching}">
+                            <Setter TargetName="Subtitle" Property="Foreground" Value="{StaticResource Accent}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:PlayState.Running}">
+                            <Setter TargetName="Subtitle" Property="Foreground" Value="{StaticResource Accent}" />
+                            <Setter TargetName="RunningDot" Property="Visibility" Value="Visible" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

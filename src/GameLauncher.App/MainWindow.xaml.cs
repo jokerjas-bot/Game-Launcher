@@ -22,6 +22,9 @@ public partial class MainWindow : Window
 
     private static readonly Duration GrowDuration = TimeSpan.FromMilliseconds(220);
 
+    /// <summary>Deckkraft des Szenenbilds, wenn Kacheln oder Text darüber liegen.</summary>
+    private const double FaintScene = 0.12;
+
     private readonly MainViewModel _viewModel;
     private readonly LauncherSettings _settings;
     private GameTileViewModel? _pressedTile;
@@ -78,6 +81,15 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
+    /// <summary>In hohen Fenstern bekommt das Bild des Spiels mehr Raum, in flachen bleibt der Startknopf ohne Blättern sichtbar.</summary>
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        var gap = Math.Round(Math.Clamp((ActualHeight * 0.36) - 130, 24, 260));
+        Resources["StageGap"] = new Thickness(0, gap, 0, 0);
+        Resources["StageHeight"] = gap + 400;
+    }
+
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
@@ -115,6 +127,20 @@ public partial class MainWindow : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.Page))
+        {
+            PageScroller.ScrollToTop();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.ShowAsList))
+        {
+            UpdateScene();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.ShowSpotlight) && GameList.IsVisible)
+        {
+            GridScroller?.ScrollToTop();
+            UpdateScene();
+        }
+
         if (e.PropertyName == nameof(MainViewModel.Dialog))
         {
             if (_viewModel.Dialog is GameDetailsViewModel details && !_hadDialog)
@@ -137,7 +163,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    GameList.Focus();
+                    (_viewModel.ShowAsList ? SideList : GameList).Focus();
                 }
             });
         }
@@ -154,6 +180,11 @@ public partial class MainWindow : Window
         }
 
         var start = item.TranslatePoint(new Point(item.ActualWidth / 2, item.ActualHeight / 2), Root);
+        if (start.Y < 0 || start.Y > Root.ActualHeight)
+        {
+            return; // Über den Startbereich geöffnet, die Kachel selbst ist weggeblättert.
+        }
+
         var end = DialogFrame.TranslatePoint(new Point(DialogFrame.ActualWidth / 2, DialogFrame.ActualHeight / 2), Root);
         var scale = new ScaleTransform();
         var move = new TranslateTransform();
@@ -209,6 +240,56 @@ public partial class MainWindow : Window
         {
             _viewModel.ShowDetailsCommand.Execute(tile);
             e.Handled = true;
+        }
+    }
+
+    /// <summary>Beim Blättern tritt das Bild zurück, damit Text und Kacheln darüber lesbar bleiben.</summary>
+    private void OnStageScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange != 0)
+        {
+            UpdateScene();
+        }
+    }
+
+    private void UpdateScene()
+    {
+        var scrolled = (_viewModel.ShowAsList ? PageScroller : GridScroller)?.VerticalOffset ?? 0;
+        StageScene.Opacity = _viewModel.ShowAsList || _viewModel.ShowSpotlight ? Math.Clamp(1 - (scrolled / 380), FaintScene, 1) : FaintScene;
+    }
+
+    private ScrollViewer? GridScroller => GameList.Template.FindName("GridScroller", GameList) as ScrollViewer;
+
+    private void OnSideListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _viewModel.SelectedTile is { } tile)
+        {
+            _viewModel.PlayCommand.Execute(tile);
+            e.Handled = true;
+        }
+    }
+
+    private void OnSideListDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && FindClickedTile(e) is { } tile)
+        {
+            _viewModel.PlayCommand.Execute(tile);
+        }
+    }
+
+    private void OnSideListSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SideList.SelectedItem is { } selected)
+        {
+            SideList.ScrollIntoView(selected);
+        }
+    }
+
+    private void OnSideListVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (SideList.IsVisible)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => SideList.ScrollIntoView(SideList.SelectedItem));
         }
     }
 

@@ -19,6 +19,13 @@ public sealed class LauncherSettings(LauncherDatabase database)
         set => SetFlag("sort_by_recent", value);
     }
 
+    /// <summary>Liste mit Spielseite daneben statt Kacheln.</summary>
+    public bool ShowAsList
+    {
+        get => GetFlag("show_as_list", false);
+        set => SetFlag("show_as_list", value);
+    }
+
     /// <summary>Steam und Epic nach dem Spielen schließen, sofern der Launcher sie gestartet hat.</summary>
     public bool CloseClientsAfterPlaying
     {

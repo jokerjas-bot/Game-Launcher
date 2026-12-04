@@ -48,7 +48,7 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Subtitle), nameof(PlayLabel), nameof(MenuLabel), nameof(ShowUpdateBadge))]
-    [NotifyPropertyChangedFor(nameof(CanPlay), nameof(CanStop), nameof(CanPlayOrStop))]
+    [NotifyPropertyChangedFor(nameof(CanPlay), nameof(CanStop), nameof(CanPlayOrStop), nameof(LaunchHint))]
     private PlayState _state;
 
     /// <summary>Zugriff des Kachelmenüs auf die Befehle.</summary>
@@ -63,6 +63,9 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     public string Title => Game.Title;
 
     public string StoreName => Owner.StoreNameOf(Game);
+
+    /// <summary>Was nach dem Startbefehl noch zu tun ist, z. B. ein Klick im Riot Client.</summary>
+    public string? LaunchHint => State == PlayState.Launching ? Owner.LaunchHintFor(Game) : null;
 
     public bool CanPlay => State == PlayState.Idle;
 
@@ -116,7 +119,7 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
 
     public string Subtitle => State switch
     {
-        PlayState.Launching => Owner.LaunchHintFor(Game) ?? "Wird gestartet …",
+        PlayState.Launching => LaunchHint ?? "Wird gestartet …",
         PlayState.Stopping => "Wird beendet …",
         PlayState.Running when TotalPlaytime is { } playtime => $"Läuft gerade · {PlayedText.Duration(playtime)}",
         PlayState.Running => "Läuft gerade",

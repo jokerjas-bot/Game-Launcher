@@ -92,6 +92,7 @@ public sealed partial class MainViewModel : ObservableObject
         _services = services;
         _savedStates = new Dictionary<string, GameState>(services.Database.LoadGameStates());
         _sortByRecent = services.Settings.SortByRecent;
+        _showAsList = services.Settings.ShowAsList;
         StoreFilters = [new(null, "Alle Spiele"), .. services.Library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
         _storeFilter = StoreFilters[0];
 
@@ -142,12 +143,14 @@ public sealed partial class MainViewModel : ObservableObject
         _isWindowVisible = isVisible;
         if (isVisible)
         {
+            UpdateStage();
             await LoadVisibleCoversAsync();
             return;
         }
 
         _openDetails = null;
         Dialog = null;
+        ClearStage();
         foreach (var tile in _tiles)
         {
             tile.ReleaseCover();
@@ -172,6 +175,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             IsScanning = false;
             UpdateSummary();
+            UpdateStage();
         }
 
         await PollAsync();
@@ -331,6 +335,8 @@ public sealed partial class MainViewModel : ObservableObject
             _view.Refresh();
         }
 
+        UpdateStage();
+
         UpdatePollInterval();
     }
 
@@ -412,6 +418,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _view.Refresh();
         UpdateSummary();
+        UpdateStage();
         _ = LoadVisibleCoversAsync();
     }
 
