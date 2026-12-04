@@ -251,6 +251,21 @@
                 </Canvas>
                 <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="21"
                            FontWeight="SemiBold" Text="Bibliothek" />
+                <Button Height="30" Margin="18,0,0,0" Padding="12,0" FontSize="12.5" Content="Update" ToolTip="Eine neue Version ist da"
+                        WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding ShowUpdateCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasUpdate}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding HasDialog}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
             </StackPanel>
 
             <views:SearchView x:Name="HeaderSearch" Grid.Column="1" MaxWidth="400" Margin="28,0,20,0">

@@ -6,7 +6,7 @@ using GameLauncher.Core.Services;
 namespace GameLauncher.App.ViewModels;
 
 /// <summary>Einstellungen. Jede Änderung gilt sofort.</summary>
-public sealed partial class SettingsViewModel(LauncherServices services, Func<Task> reloadCovers) : ObservableObject
+public sealed partial class SettingsViewModel(LauncherServices services, Func<Task> reloadCovers, Func<Task<string>> checkForUpdates) : ObservableObject
 {
     private const string KeyPage = "https://www.steamgriddb.com/profile/preferences/api";
 
@@ -20,6 +20,9 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
 
     [ObservableProperty]
     private string? _coverStatus;
+
+    [ObservableProperty]
+    private string? _updateStatus;
 
     public string Version { get; } = $"Game Launcher {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
 
@@ -39,6 +42,12 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
     {
         get => services.Settings.CloseClientsAfterPlaying;
         set => services.Settings.CloseClientsAfterPlaying = value;
+    }
+
+    public bool CheckForUpdates
+    {
+        get => services.Settings.CheckForUpdates;
+        set => services.Settings.CheckForUpdates = value;
     }
 
     public bool FindMissingCovers
@@ -104,6 +113,13 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
         services.Covers.ClearDownloads();
         await reloadCovers();
         CoverStatus = "Die Cover sind neu geladen. Eigene Cover sind unverändert.";
+    }
+
+    [RelayCommand]
+    private async Task SearchUpdateAsync()
+    {
+        UpdateStatus = "Suche läuft …";
+        UpdateStatus = await checkForUpdates();
     }
 
     [RelayCommand]

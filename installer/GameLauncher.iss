@@ -49,6 +49,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Nach einem Update aus dem Launcher heraus, das ohne Fragen abläuft
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
 
 [Code]
 const
@@ -85,6 +87,11 @@ begin
     Sleep(700);
   end;
   Result := not CheckForMutexes(InstanceName);
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:Update|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -11,11 +11,14 @@ Ein Launcher für Windows, der alle installierten Spiele aus Steam, Epic Games u
 - **Spiele beenden:** erst höflich wie mit dem X des Fensters, auf Wunsch auch erzwungen. Riot-Spiele sind davon ausgenommen.
 - **Spielzeit:** Der Launcher zählt mit, solange er läuft, auch ohne Fenster im Infobereich.
 - **Eigene Spiele:** Jede EXE lässt sich hinzufügen.
+- **Updates:** Der Launcher meldet neue Versionen und installiert sie nach einem Klick.
 - **Cover:** vom Store, aus einer eigenen Bilddatei oder von [SteamGridDB](https://www.steamgriddb.com) mit kostenlosem API-Key.
 
 ## Installieren
 
 Voraussetzung ist Windows 10 (ab Version 1809) oder Windows 11 mit 64 Bit. .NET muss nicht installiert sein. Die Store-Clients deiner Spiele müssen installiert und dort musst du angemeldet sein.
+
+Die fertigen Dateien gibt es unter [Releases](https://github.com/jokerjas-bot/Game-Launcher/releases/latest).
 
 | Datei | Wofür |
 | --- | --- |
@@ -24,7 +27,7 @@ Voraussetzung ist Windows 10 (ab Version 1809) oder Windows 11 mit 64 Bit. .NET 
 
 **Warnung beim ersten Start:** Die Dateien sind nicht digital signiert. Windows kann deshalb „Der Computer wurde durch Windows geschützt“ melden. Über „Weitere Informationen“ und „Trotzdem ausführen“ geht es weiter. Mach das nur bei Dateien, deren Herkunft du kennst.
 
-**Aktualisieren:** den neuen Installer starten. Er beendet einen laufenden Launcher selbst, deine Daten bleiben erhalten.
+**Aktualisieren:** Gibt es eine neue Version, erscheint oben neben „Bibliothek“ der Knopf „Update“. Nach deinem Klick lädt der Launcher den Installer, prüft ihn und öffnet sich in der neuen Version. Deine Daten bleiben erhalten. Die portable EXE führt stattdessen zur Download-Seite und wird von Hand ersetzt.
 
 **Deinstallieren:** über die Windows-Einstellungen unter „Apps“. Dabei wirst du gefragt, ob auch deine Daten gelöscht werden sollen. Deine Spiele bleiben in jedem Fall installiert.
 
@@ -54,7 +57,8 @@ Beim Schließen des Fensters läuft der Launcher im Infobereich weiter, damit er
 - Der Launcher greift nicht in Spiele ein: keine Injection, kein Overlay, kein Zugriff auf den Speicher von Spielen. Das gilt besonders für VALORANT und Vanguard.
 - Er meldet sich bei keinem Store an und speichert keine Zugangsdaten. Er liest nur Dateien und Einträge, die die Clients auf dem PC ablegen, und nutzt deren eigene Startbefehle.
 - Bibliothek, Spielzeit und Einstellungen liegen nur auf deinem PC unter `%LOCALAPPDATA%\GameLauncher`.
-- Aus dem Internet lädt er nur Bilder: Cover und Hintergründe von den Servern der Stores und, falls du einen API-Key einträgst, von SteamGridDB. Dorthin gehen dann der Spieltitel oder die Steam-Nummer.
+- Bilder lädt er von den Servern der Stores und, falls du einen API-Key einträgst, von SteamGridDB. Dorthin gehen dann der Spieltitel oder die Steam-Nummer.
+- Beim Start und einmal am Tag fragt er bei GitHub nach einer neuen Version. Übertragen wird nur die eigene Versionsnummer. Das lässt sich in den Einstellungen abschalten.
 - Der API-Key wird von Windows für dein Benutzerkonto verschlüsselt gespeichert.
 
 ## Probleme lösen
@@ -84,6 +88,8 @@ powershell -ExecutionPolicy Bypass -File tools/Build-Release.ps1
 
 Die Versionsnummer steht in `Directory.Build.props`.
 
+Damit der Launcher eine neue Version findet, braucht das Release auf GitHub eine Versionsmarke wie `v1.2.0` und die Datei `GameLauncher-Setup-1.2.0.exe` unter genau diesem Namen. Vorabversionen und Entwürfe werden nicht angeboten.
+
 | Ordner | Inhalt |
 | --- | --- |
 | `src/GameLauncher.App` | Oberfläche (WPF) |
@@ -97,4 +103,4 @@ Für einen weiteren Store genügt eine neue Klasse, die `IStoreProvider` umsetzt
 
 ---
 
-Dies ist ein privates Projekt. Es gehört nicht zu Valve, Epic Games oder Riot Games und wird von ihnen nicht unterstützt.
+Dies ist ein Hobbyprojekt. Es gehört nicht zu Valve, Epic Games oder Riot Games und wird von ihnen nicht unterstützt.

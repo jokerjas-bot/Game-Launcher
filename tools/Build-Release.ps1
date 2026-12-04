@@ -21,10 +21,8 @@ function Invoke-Tool([string]$Tool, [string[]]$Arguments) {
 }
 
 # Reste älterer Läufe sollen nicht im Installer landen.
-foreach ($folder in $build, $release) {
-    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
-}
-New-Item -ItemType Directory $release | Out-Null
+if (Test-Path $build) { Remove-Item $build -Recurse -Force }
+New-Item -ItemType Directory $release -Force | Out-Null
 
 Invoke-Tool 'dotnet' @('test', (Join-Path $root 'GameLauncher.sln'), '--nologo', '-v', 'quiet')
 
@@ -37,4 +35,4 @@ Invoke-Tool $iscc @('/Qp', "/DAppVersion=$version", "/DSourceDir=$build\setup", 
     (Join-Path $root 'installer\GameLauncher.iss'))
 Copy-Item "$build\portabel\GameLauncher.exe" "$release\GameLauncher-$version-portabel.exe"
 
-Get-ChildItem $release | Select-Object Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }
+Get-ChildItem $release -Filter "*$version*.exe" | Select-Object Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }

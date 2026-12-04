@@ -176,7 +176,7 @@ public sealed partial class MainViewModel
         }));
 
     [RelayCommand]
-    private void OpenSettings() => OpenDialog(new SettingsViewModel(_services, ReloadCoversAsync));
+    private void OpenSettings() => OpenDialog(new SettingsViewModel(_services, ReloadCoversAsync, CheckForUpdatesNowAsync));
 
     private void EditManualGame(ManualGame game, bool isNew) => OpenDialog(new ManualGameViewModel(game, isNew, _services.Desktop, async saved =>
     {

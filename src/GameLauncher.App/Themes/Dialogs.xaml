@@ -55,6 +55,22 @@
         </StackPanel>
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type vm:UpdateViewModel}">
+        <StackPanel Width="460">
+            <TextBlock Style="{StaticResource DialogHeading}" Text="{Binding Heading}" />
+            <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" Text="{Binding Status}"
+                       AutomationProperties.LiveSetting="Polite" />
+            <ProgressBar Margin="0,18,0,0" Maximum="1" Value="{Binding Progress, Mode=OneWay}" AutomationProperties.Name="Download"
+                         Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}" />
+            <Button Style="{StaticResource LinkButton}" Margin="0,16,0,0" Content="Was ist neu?" Command="{Binding OpenReleasePageCommand}" />
+            <StackPanel Style="{StaticResource DialogButtons}">
+                <Button Style="{StaticResource SecondaryButton}" Content="Später"
+                        Command="{Binding DataContext.CloseDialogCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                <Button Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Content="{Binding InstallLabel}" Command="{Binding InstallCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </DataTemplate>
+
     <DataTemplate DataType="{x:Type vm:ManualGameViewModel}">
         <StackPanel Width="500">
             <TextBlock Style="{StaticResource DialogHeading}" Text="{Binding Heading}" />

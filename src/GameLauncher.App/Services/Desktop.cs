@@ -23,6 +23,12 @@ public interface IDesktop
     /// <summary>Beendet die Prozesse sofort. Liefert false, wenn Windows das nicht erlaubt.</summary>
     bool Terminate(IReadOnlyCollection<int> processIds);
 
+    /// <summary>Ob diese Kopie mit dem Installer eingerichtet wurde und sich deshalb selbst aktualisieren kann.</summary>
+    bool IsInstalled { get; }
+
+    /// <summary>Startet den Installer einer neuen Version. Er beendet diese App und öffnet danach die neue.</summary>
+    void StartInstaller(string path);
+
     /// <summary>Ob der Launcher mit Windows startet.</summary>
     bool StartsWithWindows { get; set; }
 }
@@ -34,6 +40,9 @@ public sealed class Desktop : IDesktop
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValue = "GameLauncher";
+
+    /// <summary>Nur ein Fortschrittsfenster, keine Fragen. "/UPDATE=1" wertet installer/GameLauncher.iss aus.</summary>
+    private const string UpdateArguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1";
 
     private static string RunCommand => $"\"{Environment.ProcessPath}\" {TrayArgument}";
 
@@ -75,6 +84,21 @@ public sealed class Desktop : IDesktop
             {
                 key.DeleteValue(RunValue, throwOnMissingValue: false);
             }
+        }
+    }
+
+    /// <summary>Inno Setup legt sein Deinstallationsprogramm neben die EXE.</summary>
+    public bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+
+    public void StartInstaller(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path, UpdateArguments) { UseShellExecute = false })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            throw new UpdateException($"Der Installer ließ sich nicht starten: {e.Message}", e);
         }
     }
 

@@ -21,7 +21,8 @@ public sealed record LauncherServices(
     LauncherDatabase Database,
     PlaytimeTracker Playtime,
     LauncherSettings Settings,
-    IDesktop Desktop);
+    IDesktop Desktop,
+    UpdateService Updates);
 
 /// <summary>Bibliothek mit Suche, Filtern und Spielstatus. Die Befehle der Kacheln stehen in MainViewModel.Actions.cs.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -128,12 +129,17 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanRefresh => !IsScanning;
 
     /// <summary>Beginnt mit der Überwachung. Sie läuft auch ohne Fenster weiter, um Spielzeit zu erfassen.</summary>
-    public void StartMonitoring() => _pollTimer.Start();
+    public void StartMonitoring()
+    {
+        _pollTimer.Start();
+        StartUpdateChecks();
+    }
 
     /// <summary>Hält die Überwachung an und speichert laufende Sitzungen.</summary>
     public void StopMonitoring()
     {
         _pollTimer.Stop();
+        _updateTimer.Stop();
         _services.Playtime.Stop();
     }
 

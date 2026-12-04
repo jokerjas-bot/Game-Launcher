@@ -222,7 +222,8 @@ public sealed class MainViewModelTests : IDisposable
             _database,
             new PlaytimeTracker(_database),
             settings,
-            _desktop)));
+            _desktop,
+            TestUpdates.Create(http, _cache.Path))));
     });
 
     public void Dispose()

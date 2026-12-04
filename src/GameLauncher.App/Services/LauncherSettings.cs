@@ -52,6 +52,13 @@ public sealed class LauncherSettings(LauncherDatabase database)
         set => SetFlag("find_missing_covers", value);
     }
 
+    /// <summary>Regelmäßig bei GitHub nach einer neuen Version des Launchers fragen.</summary>
+    public bool CheckForUpdates
+    {
+        get => GetFlag("check_updates", true);
+        set => SetFlag("check_updates", value);
+    }
+
     /// <summary>API-Key für SteamGridDB. Windows verschlüsselt ihn für das angemeldete Benutzerkonto.</summary>
     public string? SteamGridDbKey
     {

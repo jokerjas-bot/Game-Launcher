@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Net.Http;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using GameLauncher.App.Services;
@@ -109,7 +110,8 @@ public partial class App : Application
             _database,
             new PlaytimeTracker(_database),
             settings,
-            new Desktop()));
+            new Desktop(),
+            new UpdateService(http, Assembly.GetExecutingAssembly().GetName().Version!, AppPaths.Updates)));
         if (databaseWasReset)
         {
             viewModel.ShowError("Die Datenbank war beschädigt und wurde neu angelegt. Favoriten und Spielzeit beginnen von vorn.");

@@ -44,6 +44,12 @@ internal sealed class FakeHandler(Func<HttpRequestMessage, (HttpStatusCode Statu
     }
 }
 
+internal static class TestUpdates
+{
+    public static UpdateService Create(HttpClient http, string folder) =>
+        new(http, new Version(1, 0, 0, 0), System.IO.Path.Combine(folder, "Updates"));
+}
+
 /// <summary>Ersetzt Dateidialoge, Explorer und Autostart.</summary>
 internal sealed class FakeDesktop : IDesktop
 {
@@ -54,6 +60,12 @@ internal sealed class FakeDesktop : IDesktop
     public List<string> OpenedFolders { get; } = [];
 
     public bool StartsWithWindows { get; set; }
+
+    public bool IsInstalled { get; set; } = true;
+
+    public List<string> StartedInstallers { get; } = [];
+
+    public void StartInstaller(string path) => StartedInstallers.Add(path);
 
     public string? PickExecutable() => Executable;
 
@@ -80,7 +92,9 @@ internal sealed class FakeDesktop : IDesktop
         return true;
     }
 
-    public void OpenWebsite(string address) => throw new InvalidOperationException("Tests öffnen keinen Browser");
+    public List<string> OpenedWebsites { get; } = [];
+
+    public void OpenWebsite(string address) => OpenedWebsites.Add(address);
 }
 
 /// <summary>Store ohne echten Client.</summary>

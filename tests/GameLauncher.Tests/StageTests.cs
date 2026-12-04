@@ -115,7 +115,7 @@ public sealed class StageTests : DatabaseTest
         var http = new HttpClient(new FakeHandler(_ => (HttpStatusCode.NotFound, [])));
         var model = new MainViewModel(new LauncherServices(
             new LibraryService([_store]), new CoverService(http, Path.Combine(Folder, "Cover")), new SteamGridDbClient(http, () => null),
-            Database, new PlaytimeTracker(Database), new LauncherSettings(Database), new FakeDesktop()));
+            Database, new PlaytimeTracker(Database), new LauncherSettings(Database), new FakeDesktop(), TestUpdates.Create(http, Folder)));
         await model.SetWindowVisibleAsync(true);
         await model.RefreshCommand.ExecuteAsync(null);
         await test(model);

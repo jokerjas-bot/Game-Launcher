@@ -92,7 +92,7 @@ public sealed class StopAndDetailsTests : DatabaseTest
         var http = new HttpClient(new FakeHandler(_ => (System.Net.HttpStatusCode.NotFound, [])));
         var model = new MainViewModel(new LauncherServices(
             new LibraryService([store]), new CoverService(http, Path.Combine(Folder, "Cover")), new SteamGridDbClient(http, () => null),
-            Database, new PlaytimeTracker(Database), new LauncherSettings(Database), _desktop));
+            Database, new PlaytimeTracker(Database), new LauncherSettings(Database), _desktop, TestUpdates.Create(http, Folder)));
         await model.RefreshCommand.ExecuteAsync(null);
         var tile = model.Games.Cast<GameTileViewModel>().Single();
 
@@ -195,7 +195,7 @@ public sealed class StopAndDetailsTests : DatabaseTest
                 var http = new HttpClient(new FakeHandler(_ => (System.Net.HttpStatusCode.NotFound, [])));
                 return test(new MainViewModel(new LauncherServices(
                     new LibraryService([_store]), new CoverService(http, Path.Combine(Folder, "Cover")), new SteamGridDbClient(http, () => null),
-                    Database, new PlaytimeTracker(Database), new LauncherSettings(Database), _desktop)));
+                    Database, new PlaytimeTracker(Database), new LauncherSettings(Database), _desktop, TestUpdates.Create(http, Folder))));
             });
         }
         finally

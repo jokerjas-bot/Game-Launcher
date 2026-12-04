@@ -35,6 +35,8 @@
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseClientsAfterPlaying}"
                           Content="Steam und Epic nach dem Spielen schließen"
                           Tag="Eine Minute nach dem Spiel, und nur wenn der Launcher sie selbst gestartet hat." />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CheckForUpdates}" Content="Nach Updates suchen"
+                          Tag="Fragt beim Start und einmal am Tag bei GitHub nach. Installiert wird erst nach deinem Klick." />
 
                 <TextBlock Style="{StaticResource Section}" Text="Cover" />
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FindMissingCovers}"
@@ -67,6 +69,11 @@
                 <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="{Binding Version}" />
                 <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,8"
                            Text="Bibliothek, Spielzeit und Cover liegen nur auf diesem PC." />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Style="{StaticResource LinkButton}" Content="Jetzt nach Updates suchen" Command="{Binding SearchUpdateCommand}" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="14,0,0,0" Text="{Binding UpdateStatus}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
                 <Button Style="{StaticResource LinkButton}" Content="Datenordner öffnen" Command="{Binding OpenDataFolderCommand}" />
             </StackPanel>
         </ScrollViewer>
