@@ -331,6 +331,9 @@
                         </StackPanel>
                     </Border>
                 </Popup>
+                <Button Style="{StaticResource IconButton}" FontSize="18" Content="&#xE7FC;" Command="{Binding ToggleConsoleModeCommand}"
+                        ToolTip="Konsolenmodus: Vollbild mit Controller, nur Spiele mit Controller-Unterstützung"
+                        AutomationProperties.Name="Konsolenmodus" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Command="{Binding RefreshCommand}"
                         ToolTip="Bibliothek neu einlesen (F5)" AutomationProperties.Name="Bibliothek neu einlesen" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE710;" Command="{Binding AddGameCommand}"

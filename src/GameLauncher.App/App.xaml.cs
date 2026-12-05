@@ -27,7 +27,7 @@ public partial class App : Application
     private LauncherSettings? _settings;
     private MainViewModel? _viewModel;
     private TrayIcon? _tray;
-    private MainWindow? _window;
+    private Window? _window;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -129,14 +129,35 @@ public partial class App : Application
 
         if (_window is null)
         {
-            _window = new MainWindow(_viewModel!, _settings!);
-            _window.Closed += OnWindowClosed;
+            _window = CreateWindow();
             _window.Show();
             _ = _viewModel!.SetWindowVisibleAsync(true);
             _viewModel.RefreshCommand.Execute(null);
         }
 
-        _window.BringToFront();
+        ((ILauncherWindow)_window).BringToFront();
+    }
+
+    private Window CreateWindow()
+    {
+        Window window = _viewModel!.IsConsoleMode ? new ConsoleWindow(_viewModel) : new MainWindow(_viewModel, _settings!);
+        window.Closed += OnWindowClosed;
+        return window;
+    }
+
+    /// <summary>Wechselt zwischen Bibliothek und Konsolenmodus, ohne dass der Launcher in den Infobereich geht.</summary>
+    private void SwitchWindow()
+    {
+        if (_window is not { } previous || _isExiting)
+        {
+            return;
+        }
+
+        previous.Closed -= OnWindowClosed;
+        _window = CreateWindow();
+        _window.Show();
+        ((ILauncherWindow)_window).BringToFront();
+        previous.Close();
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)
@@ -192,6 +213,13 @@ public partial class App : Application
     /// <summary>Ohne Fenster sind Fehlermeldungen nur über den Infobereich zu sehen.</summary>
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.IsConsoleMode))
+        {
+            // Erst nach dem Befehl, der den Wechsel ausgelöst hat, damit kein Fenster mitten in seinem Klick verschwindet.
+            Dispatcher.BeginInvoke(SwitchWindow);
+            return;
+        }
+
         if (e.PropertyName == nameof(MainViewModel.Message) && _window is null
             && _viewModel is { MessageIsError: true, Message: { } message })
         {

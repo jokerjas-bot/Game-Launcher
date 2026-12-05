@@ -85,7 +85,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Geöffneter Dialog über der Bibliothek, z. B. die Einstellungen.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDialog))]
+    [NotifyPropertyChangedFor(nameof(HasDialog), nameof(ConfirmDialog))]
     private object? _dialog;
 
     public MainViewModel(LauncherServices services)
@@ -94,12 +94,14 @@ public sealed partial class MainViewModel : ObservableObject
         _savedStates = new Dictionary<string, GameState>(services.Database.LoadGameStates());
         _sortByRecent = services.Settings.SortByRecent;
         _showAsList = services.Settings.ShowAsList;
+        _isConsoleMode = services.Settings.ConsoleMode;
         StoreFilters = [new(null, "Alle Spiele"), .. services.Library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
         _storeFilter = StoreFilters[0];
 
         _view = (ListCollectionView)CollectionViewSource.GetDefaultView(_tiles);
         _view.Filter = item => IsVisible((GameTileViewModel)item);
         _view.CustomSort = Comparer<object>.Create((a, b) => Compare((GameTileViewModel)a, (GameTileViewModel)b));
+        _consoleView = CreateConsoleView();
 
         _pollTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = PollInterval };
         _pollTimer.Tick += async (_, _) => await PollAsync();
@@ -115,6 +117,9 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsFiltered => ShowHidden || StoreFilter?.ProviderId is not null;
 
     public bool HasDialog => Dialog is not null;
+
+    /// <summary>Rückfrage wie "Spiel beenden?"; der Konsolenmodus zeigt nur diese Art von Dialog.</summary>
+    public ConfirmViewModel? ConfirmDialog => Dialog as ConfirmViewModel;
 
     public bool SortByTitle
     {
@@ -181,6 +186,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             IsScanning = false;
             UpdateSummary();
+            RefreshConsoleView();
             UpdateStage();
         }
 
@@ -267,6 +273,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         _view.Refresh();
+        RefreshConsoleView();
     }
 
     private async Task PollAsync()
@@ -341,7 +348,16 @@ public sealed partial class MainViewModel : ObservableObject
             _view.Refresh();
         }
 
+        if (anyEnded)
+        {
+            RefreshConsoleView();
+        }
+
         UpdateStage();
+        if (anyEnded)
+        {
+            GameEnded?.Invoke(this, EventArgs.Empty);
+        }
 
         UpdatePollInterval();
     }
@@ -382,7 +398,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Func<Game, Task<string?>>? search =
                 _services.Settings.FindMissingCovers && _services.SteamGridDb.HasKey ? FindCoverOnlineAsync : null;
-            await Task.WhenAll(_view.Cast<GameTileViewModel>().Select(t => t.LoadCoverAsync(_services.Covers, search)).ToList());
+            var tiles = IsConsoleMode ? ConsoleTiles : _view.Cast<GameTileViewModel>();
+            await Task.WhenAll(tiles.Select(t => t.LoadCoverAsync(_services.Covers, search)).ToList());
         }
     }
 
@@ -423,6 +440,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshView()
     {
         _view.Refresh();
+        RefreshConsoleView();
         UpdateSummary();
         UpdateStage();
         _ = LoadVisibleCoversAsync();

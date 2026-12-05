@@ -1,5 +1,14 @@
 namespace GameLauncher.Core.Models;
 
+/// <summary>Wie gut sich ein Spiel laut Store mit einem Controller spielen lässt.</summary>
+public enum ControllerSupport
+{
+    /// <summary>Für manches, etwa Menüs oder Chat, braucht es noch Maus oder Tastatur.</summary>
+    Partial,
+
+    Full,
+}
+
 /// <summary>Zusatzangaben für die große Spielansicht. Jeder Store liefert nur, was er lokal bereithält.</summary>
 public sealed record GameInfo
 {
@@ -16,8 +25,8 @@ public sealed record GameInfo
     /// <summary>Zum Beispiel "Einzelspieler" oder "Koop".</summary>
     public IReadOnlyList<string> Modes { get; init; } = [];
 
-    /// <summary>Zum Beispiel "Voll unterstützt"; null, wenn nicht bekannt.</summary>
-    public string? ControllerSupport { get; init; }
+    /// <summary>Null, wenn der Store nichts dazu sagt.</summary>
+    public ControllerSupport? ControllerSupport { get; init; }
 
     /// <summary>Anteil positiver Bewertungen im Store in Prozent.</summary>
     public int? ReviewPercent { get; init; }

@@ -54,10 +54,23 @@ public sealed partial class MainViewModel
     private void ToggleFavorite(GameTileViewModel tile)
     {
         SaveState(tile, tile.UserState with { IsFavorite = !tile.IsFavorite });
-        if (OnlyFavorites)
+        if (OnlyFavorites || ConsoleFavoritesOnly)
         {
             RefreshView();
         }
+    }
+
+    /// <summary>Gibt ein Spiel für den Konsolenmodus frei oder nimmt es heraus. Gilt vor der Angabe des Stores.</summary>
+    [RelayCommand]
+    private void ToggleController(GameTileViewModel tile)
+    {
+        var show = !tile.UsesController;
+        var storeSays = tile.Game.Info.ControllerSupport is not null;
+        SaveState(tile, tile.UserState with { UsesController = show == storeSays ? null : show });
+        RefreshView();
+        ShowInfo(show
+            ? $"{tile.Title} erscheint jetzt im Konsolenmodus."
+            : $"{tile.Title} erscheint nicht mehr im Konsolenmodus.");
     }
 
     [RelayCommand]

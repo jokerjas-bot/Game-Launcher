@@ -90,6 +90,8 @@
         <MenuItem Header="{Binding MenuLabel}" IsEnabled="{Binding CanPlayOrStop}" Command="{Binding Owner.PlayOrStopCommand}"
                   CommandParameter="{Binding}" />
         <MenuItem Header="{Binding FavoriteLabel}" Command="{Binding Owner.ToggleFavoriteCommand}" CommandParameter="{Binding}" />
+        <MenuItem Header="{Binding ControllerLabel}" Command="{Binding Owner.ToggleControllerCommand}" CommandParameter="{Binding}"
+                  ToolTip="Im Konsolenmodus erscheinen nur Spiele, die sich mit Controller spielen lassen" />
         <Separator />
         <MenuItem Header="Im Store-Client öffnen" Command="{Binding Owner.OpenInClientCommand}" CommandParameter="{Binding}"
                   ToolTip="Für Updates, Reparieren und Deinstallieren"

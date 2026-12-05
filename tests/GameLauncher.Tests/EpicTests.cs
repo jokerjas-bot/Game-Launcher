@@ -133,6 +133,35 @@ public sealed class EpicLibraryTests : IDisposable
         Assert.Equal("com.epicgames.launcher://library", EpicProvider.BuildLibraryUri("Sugar"));
     }
 
+    [Fact]
+    public void NeuerLauncher_ErkenntControllerUndGenresAusDenStoreTags()
+    {
+        WriteJournal(Entry("A", "Rakete", version: "1"), Entry("B", "Maus", version: "1"));
+        InstallGame("Rakete");
+        InstallGame("Maus");
+        _modern.Write("cache/prod/account/konto1/library-cache.json", """
+            {"items":[
+              {"appId":{"namespaceId":"ns","itemId":"Rakete-item","appName":"Rakete"},"tags":[
+                {"id":"9549","name":"Controller Support","groupName":"feature"},{"id":"1264","name":"Co-op","groupName":"feature"},
+                {"id":"1370","name":"Single Player","groupName":"feature"},{"id":"22776","name":"Cross Platform","groupName":"feature"},
+                {"id":"1212","name":"Racing","groupName":"genre"}]},
+              {"appId":{"namespaceId":"ns","itemId":"Maus-item","appName":"Maus"},"tags":[{"id":1115,"name":"Strategy","groupName":"genre"}]}
+            ]}
+            """);
+        _modern.Write("cache/prod/store-tags-cache.json", """
+            {"entries":{"feature:de":{"tags":[{"id":"1370","name":"Einzelspieler"},{"id":"1264","name":"Koop"}]},
+                        "genre:de":{"tags":[{"id":"1115","name":"Strategie"}]}}}
+            """);
+
+        var games = Read().ToDictionary(g => g.Title);
+
+        Assert.Equal(ControllerSupport.Full, games["Rakete"].Info.ControllerSupport);
+        Assert.Equal(["Einzelspieler", "Koop"], games["Rakete"].Info.Modes);
+        Assert.Equal(["Racing"], games["Rakete"].Info.Genres);
+        Assert.Null(games["Maus"].Info.ControllerSupport);
+        Assert.Equal(["Strategie"], games["Maus"].Info.Genres);
+    }
+
     private IReadOnlyList<Game> Read() => new EpicLibrary(_modern.Path, _legacy.Path).ReadGames();
 
     private void WriteJournal(params string[] lines) =>

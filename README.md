@@ -6,6 +6,7 @@ Ein Launcher für Windows, der alle installierten Spiele aus Steam, Epic Games u
 
 - **Eine Liste für alles:** Spiele aus allen Stores stehen nebeneinander, ohne Trennung nach Anbieter.
 - **Zwei Ansichten:** Kacheln mit Covern oder eine Liste mit der Seite des gewählten Spiels daneben.
+- **Konsolenmodus:** Vollbild wie auf einer Konsole, ganz mit dem Controller bedienbar. Er zeigt nur Spiele, die sich mit Controller spielen lassen.
 - **Spielseite:** Startknopf, Spielzeit, letzte Sitzungen und Angaben wie Genre, Bewertung und Größe.
 - **Schnell finden:** Suche, Favoriten, Filter und Sortierung nach Name oder „zuletzt gespielt“.
 - **Spiele beenden:** erst höflich wie mit dem X des Fensters, auf Wunsch auch erzwungen. Riot-Spiele sind davon ausgenommen.
@@ -42,6 +43,26 @@ Die fertigen Dateien gibt es unter [Releases](https://github.com/jokerjas-bot/Ga
 | Strg+F | Suchen |
 | F5 | Bibliothek neu einlesen |
 | Esc | Dialog schließen oder Suche leeren |
+
+### Konsolenmodus
+
+Eingeschaltet wird er über das Controller-Symbol oben rechts. Der Launcher wechselt dann ins Vollbild und bleibt auch beim nächsten Start im Konsolenmodus, bis du im Menü „Zum Desktop-Modus“ wählst.
+
+| Controller | Tastatur | Wirkung |
+| --- | --- | --- |
+| Links / rechts | Pfeiltasten | Spiel wählen, in der Detailansicht den Knopf wählen |
+| A oder nach oben | Enter | Detailansicht öffnen: Die Reihe rückt nach unten, darüber stehen „Spielen“, „Favorit“ und die Spielzeit |
+| A in der Detailansicht | Enter | Gewählten Knopf drücken, also z. B. spielen oder ein laufendes Spiel beenden |
+| B oder nach unten | Rücktaste | Zurück zur Reihe, Menü oder Rückfrage schließen |
+| Y | F | Favorit an oder aus |
+| LB / RB | Q / E | Zwischen „Alle Spiele“ und „Favoriten“ wechseln |
+| Menü-Taste | Esc | Menü mit Desktop-Modus, Neu einlesen, Tönen und Schließen |
+
+Ein einzelner Druck auf A startet nie direkt ein Spiel. Beim Blättern geht so nichts aus Versehen los. Blättern, Bestätigen und Starten sind mit leisen Tönen hinterlegt. Im Menü lassen sie sich ausschalten.
+
+- Gezeigt werden Spiele, für die Steam oder der Epic Store Controller-Unterstützung angibt. Fehlt die Angabe, etwa bei Riot oder bei manchen Epic-Spielen, gibst du das Spiel im Desktop-Modus per Rechtsklick mit „Im Konsolenmodus zeigen“ frei. Genauso nimmst du ein Spiel heraus.
+- Unterstützt werden Xbox-Controller und alles, was sich bei Windows als solcher meldet. PlayStation-Controller funktionieren über Steam Input oder DS4Windows.
+- Der Controller steuert den Launcher nur, solange er vorn ist. Läuft ein Spiel im Vordergrund, reagiert der Launcher nicht auf deine Eingaben. Nach dem Spielen kommt er von selbst wieder nach vorn.
 
 Beim Schließen des Fensters läuft der Launcher im Infobereich weiter, damit er die Spielzeit erfassen kann. Ganz beenden lässt er sich dort per Rechtsklick. Beides ist in den Einstellungen änderbar, ebenso der Start mit Windows.
 

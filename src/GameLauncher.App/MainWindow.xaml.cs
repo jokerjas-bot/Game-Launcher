@@ -15,7 +15,7 @@ using GameLauncher.App.Views;
 
 namespace GameLauncher.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, ILauncherWindow
 {
     private const int DwmUseImmersiveDarkMode = 20;
     private const string MaximizeGlyph = "";

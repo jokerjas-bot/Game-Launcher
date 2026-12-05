@@ -119,8 +119,8 @@ public static class SteamAppInfo
             Modes = ModeNames.Where(m => categories.Contains(m.Category)).Select(m => m.Name).Distinct().ToList(),
             ControllerSupport = common.GetString("controller_support") switch
             {
-                "full" => "Voll unterstützt",
-                "partial" => "Teilweise unterstützt",
+                "full" => Core.Models.ControllerSupport.Full,
+                "partial" => Core.Models.ControllerSupport.Partial,
                 _ => null,
             },
             ReviewPercent = common.GetLong("review_percentage") is > 0 and <= 100 and var percent ? (int)percent : null,

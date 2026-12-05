@@ -45,6 +45,7 @@ public sealed partial class GameDetailsViewModel : ObservableObject
 
     /// <summary>Angaben zum Spiel selbst.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Highlights))]
     private IReadOnlyList<Fact> _facts = [];
 
     [ObservableProperty]
@@ -73,6 +74,9 @@ public sealed partial class GameDetailsViewModel : ObservableObject
     }.OfType<string>());
 
     public string? Description => Tile.Game.Info.Description;
+
+    /// <summary>Die wichtigsten Angaben für die Detailansicht des Konsolenmodus.</summary>
+    public IReadOnlyList<Fact> Highlights => Facts.Where(f => f.Label is "Genre" or "Modus" or "Bewertung").ToList();
 
     public Task LoadAsync() => Task.WhenAll(LoadCoverAsync(), LoadArtAsync(), MeasureSizeAsync());
 
@@ -151,6 +155,9 @@ public sealed partial class GameDetailsViewModel : ObservableObject
             case nameof(GameTileViewModel.Cover) when Background is null && Tile.Cover is not null:
                 _ = LoadArtAsync(); // Beim ersten Start trifft das Cover oft erst nach der Ansicht ein.
                 break;
+            case nameof(GameTileViewModel.ControllerText):
+                UpdateFacts();
+                break;
             case nameof(GameTileViewModel.Game):
                 _installSize = Tile.Game.Info.InstallSize ?? _installSize;
                 UpdateNumbers();
@@ -186,7 +193,7 @@ public sealed partial class GameDetailsViewModel : ObservableObject
         var facts = new List<Fact>();
         Add("Genre", string.Join(", ", info.Genres));
         Add("Modus", string.Join(", ", info.Modes));
-        Add("Controller", info.ControllerSupport);
+        Add("Controller", Tile.ControllerText);
         Add("Bewertung", string.Join(" · ", new[]
         {
             info.ReviewPercent is { } percent ? $"{percent} % positiv" : null,

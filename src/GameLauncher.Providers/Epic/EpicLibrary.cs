@@ -34,6 +34,7 @@ public sealed partial class EpicLibrary(string modernData, string legacyData)
             ? ReadModern(Path.Combine(modernData, ModernIndexFile))
             : ReadLegacy();
         var catalog = EpicCatalog.Read(modernData);
+        var tags = EpicLibraryCache.Read(modernData);
         var lastPlayed = ReadLastPlayed();
 
         var games = new List<Game>();
@@ -43,7 +44,9 @@ public sealed partial class EpicLibrary(string modernData, string legacyData)
             var details = catalog.GetValueOrDefault(installation.ItemId);
             if (details is not { IsAddon: true } && ToGame(installation, details, lastPlayed) is { } game)
             {
-                games.Add(game);
+                games.Add(tags.GetValueOrDefault(installation.ItemId) is { } fromTags
+                    ? game with { Info = game.Info.CompletedBy(fromTags) }
+                    : game);
             }
         }
 

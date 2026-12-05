@@ -26,6 +26,20 @@ public sealed class LauncherSettings(LauncherDatabase database)
         set => SetFlag("show_as_list", value);
     }
 
+    /// <summary>Vollbild mit Controller-Bedienung. Bleibt beim nächsten Start erhalten.</summary>
+    public bool ConsoleMode
+    {
+        get => GetFlag("console_mode", false);
+        set => SetFlag("console_mode", value);
+    }
+
+    /// <summary>Töne beim Blättern und Bestätigen im Konsolenmodus.</summary>
+    public bool ConsoleSounds
+    {
+        get => GetFlag("console_sounds", true);
+        set => SetFlag("console_sounds", value);
+    }
+
     /// <summary>Steam und Epic nach dem Spielen schließen, sofern der Launcher sie gestartet hat.</summary>
     public bool CloseClientsAfterPlaying
     {

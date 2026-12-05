@@ -73,7 +73,11 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (ShowAsList)
+        if (IsConsoleMode)
+        {
+            UpdateConsoleStage();
+        }
+        else if (ShowAsList)
         {
             SelectVisibleTile();
         }
@@ -117,5 +121,6 @@ public sealed partial class MainViewModel
     {
         Page = null;
         Spotlight = null;
+        ConsoleStage = null;
     }
 }

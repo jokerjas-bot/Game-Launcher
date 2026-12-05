@@ -29,10 +29,12 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(Subtitle), nameof(ShowUpdateBadge), nameof(IsHidden))]
+    [NotifyPropertyChangedFor(nameof(UsesController), nameof(ControllerLabel), nameof(ControllerText))]
     private Game _game = game;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFavorite), nameof(IsHidden), nameof(HasCustomCover), nameof(FavoriteLabel), nameof(HiddenLabel))]
+    [NotifyPropertyChangedFor(nameof(UsesController), nameof(ControllerLabel), nameof(ControllerText))]
     private GameState _userState = new();
 
     [ObservableProperty]
@@ -85,6 +87,21 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     public bool IsManual => Game.ProviderId == ManualProvider.ProviderId;
 
     public bool CanOpenInClient => Owner.CanOpenInClient(Game);
+
+    /// <summary>Ob das Spiel im Konsolenmodus erscheint: laut Store mit Controller spielbar oder vom Nutzer freigegeben.</summary>
+    public bool UsesController => UserState.UsesController ?? Game.Info.ControllerSupport is not null;
+
+    public string ControllerLabel => UsesController ? "Im Konsolenmodus ausblenden" : "Im Konsolenmodus zeigen";
+
+    /// <summary>Angabe für die Spielseite; null, wenn weder Store noch Nutzer etwas festgelegt haben.</summary>
+    public string? ControllerText => (UserState.UsesController, Game.Info.ControllerSupport) switch
+    {
+        (false, _) => "Im Konsolenmodus ausgeblendet",
+        (_, ControllerSupport.Full) => "Voll unterstützt",
+        (_, ControllerSupport.Partial) => "Teilweise unterstützt",
+        (true, null) => "Von dir freigegeben",
+        _ => null,
+    };
 
     public string FavoriteLabel => IsFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen";
 

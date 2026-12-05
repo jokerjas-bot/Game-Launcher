@@ -6,7 +6,8 @@ namespace GameLauncher.Core.Data;
 /// <summary>Was der Nutzer zu einem Spiel festgelegt hat.</summary>
 /// <param name="IsHidden">Null bedeutet: nie festgelegt, es gilt der Normalfall für die Art des Eintrags.</param>
 /// <param name="CustomCover">Dateiname des eigenen Covers.</param>
-public sealed record GameState(bool IsFavorite = false, bool? IsHidden = null, string? CustomCover = null);
+/// <param name="UsesController">Eigene Festlegung für den Konsolenmodus; null folgt der Angabe des Stores.</param>
+public sealed record GameState(bool IsFavorite = false, bool? IsHidden = null, string? CustomCover = null, bool? UsesController = null);
 
 /// <summary>Ein von Hand hinzugefügtes Spiel.</summary>
 public sealed record ManualGame(string Id, string Title, string ExecutablePath, string Arguments);
@@ -26,7 +27,7 @@ public sealed record PlaySession(DateTimeOffset StartedAt, DateTimeOffset EndedA
 /// </summary>
 public sealed class LauncherDatabase : IDisposable
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     private readonly SqliteConnection _connection;
     private readonly object _gate = new();
@@ -85,7 +86,25 @@ public sealed class LauncherDatabase : IDisposable
             return;
         }
 
-        Execute($"""
+        if (version < 1)
+        {
+            CreateTables();
+        }
+
+        if (version < 2)
+        {
+            Execute($"""
+                BEGIN;
+                ALTER TABLE game_state ADD COLUMN uses_controller INTEGER;
+                PRAGMA user_version = {SchemaVersion};
+                COMMIT;
+                """);
+        }
+    }
+
+    private void CreateTables()
+    {
+        Execute("""
             BEGIN;
             CREATE TABLE game_state (
                 game_key     TEXT PRIMARY KEY,
@@ -111,24 +130,27 @@ public sealed class LauncherDatabase : IDisposable
                 name  TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
-            PRAGMA user_version = {SchemaVersion};
+            PRAGMA user_version = 1;
             COMMIT;
             """);
     }
 
     public IReadOnlyDictionary<string, GameState> LoadGameStates() => Query(
-        "SELECT game_key, is_favorite, is_hidden, custom_cover FROM game_state",
+        "SELECT game_key, is_favorite, is_hidden, custom_cover, uses_controller FROM game_state",
         r => (Key: r.GetString(0), State: new GameState(
-            r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetString(3))))
+            r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetBoolean(4))))
         .ToDictionary(row => row.Key, row => row.State);
 
     public void SaveGameState(string gameKey, GameState state) => Execute(
         """
-        INSERT INTO game_state (game_key, is_favorite, is_hidden, custom_cover) VALUES ($key, $favorite, $hidden, $cover)
+        INSERT INTO game_state (game_key, is_favorite, is_hidden, custom_cover, uses_controller)
+        VALUES ($key, $favorite, $hidden, $cover, $controller)
         ON CONFLICT (game_key) DO UPDATE SET
-            is_favorite = excluded.is_favorite, is_hidden = excluded.is_hidden, custom_cover = excluded.custom_cover
+            is_favorite = excluded.is_favorite, is_hidden = excluded.is_hidden, custom_cover = excluded.custom_cover,
+            uses_controller = excluded.uses_controller
         """,
-        ("$key", gameKey), ("$favorite", state.IsFavorite), ("$hidden", state.IsHidden), ("$cover", state.CustomCover));
+        ("$key", gameKey), ("$favorite", state.IsFavorite), ("$hidden", state.IsHidden), ("$cover", state.CustomCover),
+        ("$controller", state.UsesController));
 
     /// <returns>Nummer der Sitzung für <see cref="ExtendSession"/>.</returns>
     public long AddSession(string gameKey, string title, DateTimeOffset startedAt, DateTimeOffset endedAt) => Query(

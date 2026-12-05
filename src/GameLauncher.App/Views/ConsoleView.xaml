@@ -1,0 +1,530 @@
+<UserControl x:Class="GameLauncher.App.Views.ConsoleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:GameLauncher.App.Controls"
+             xmlns:local="clr-namespace:GameLauncher.App.Views"
+             Background="{StaticResource Background}" Foreground="{StaticResource Text}"
+             FontFamily="{StaticResource TextFont}" FontSize="22" Focusable="True" FocusVisualStyle="{x:Null}"
+             UseLayoutRounding="True">
+
+    <UserControl.Resources>
+        <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
+
+        <!-- Runde Taste wie auf dem Controller, die Farbe kommt über Background -->
+        <Style x:Key="PadGlyph" TargetType="ContentControl">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="#0C0F12" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid>
+                            <Ellipse Fill="{TemplateBinding Background}" />
+                            <ContentPresenter Margin="0,0,0,1" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Schultertasten und Menütaste -->
+        <Style x:Key="WideGlyph" TargetType="ContentControl">
+            <Setter Property="MinWidth" Value="54" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Border Padding="10,0" CornerRadius="9" Background="#33FFFFFF" BorderThickness="1" BorderBrush="#40FFFFFF">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="Margin" Value="12,0,40,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="21" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+        </Style>
+
+        <!-- Reiter oben links -->
+        <Style x:Key="Tab" TargetType="TextBlock">
+            <Setter Property="Margin" Value="22,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        </Style>
+
+        <!-- Ein Cover in der Reihe. Das gewählte wächst und bekommt einen leuchtenden Rahmen. -->
+        <Style x:Key="ShelfItem" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,28,0" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Width="220" Height="330" Background="Transparent" RenderTransformOrigin="0.5,1">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="Zoom" />
+                            </Grid.RenderTransform>
+
+                            <Border x:Name="Ring" Margin="-7" CornerRadius="18" BorderThickness="4" BorderBrush="{StaticResource Text}" Opacity="0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="28" ShadowDepth="0" Color="#FFFFFF" Opacity="0.45" />
+                                </Border.Effect>
+                            </Border>
+
+                            <!-- Ersatz, solange kein Cover da ist -->
+                            <Border CornerRadius="12" Background="{StaticResource Surface}" BorderThickness="1" BorderBrush="{StaticResource Line}">
+                                <StackPanel Margin="16" VerticalAlignment="Center">
+                                    <Image MaxWidth="88" Margin="0,0,0,16" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontFamily="{StaticResource DisplayFont}" FontSize="22"
+                                               Foreground="{StaticResource TextMuted}" Text="{Binding Title}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border CornerRadius="12" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
+                                </Border.Background>
+                            </Border>
+
+                            <Border x:Name="Shade" CornerRadius="12" Background="#0C0F12" Opacity="0.35" />
+
+                            <!-- Läuft gerade -->
+                            <Border Margin="10" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Bottom" CornerRadius="8"
+                                    Background="{StaticResource Accent}"
+                                    Visibility="{Binding CanStop, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" Text="Läuft" />
+                            </Border>
+
+                            <Border Width="36" Height="36" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="18"
+                                    Background="#B30C0F12" Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource Accent}" Text="&#xE735;" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="1" />
+                                <Setter TargetName="Shade" Property="Opacity" Value="0" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1.14" Duration="0:0:0.18" />
+                                            <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1.14" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18" />
+                                            <DoubleAnimation Storyboard.TargetName="Zoom" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Eintrag im Menü -->
+        <Style x:Key="MenuEntry" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Height" Value="72" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Frame" Padding="22,0" CornerRadius="12" Background="Transparent">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" FontSize="24" Width="32" Text="{Binding Glyph}" />
+                                <TextBlock Margin="20,0,0,0" VerticalAlignment="Center" FontSize="24" Text="{Binding Label}" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource Text}" />
+                                <Setter Property="Foreground" Value="{StaticResource Background}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- Farbstimmung und Bild des gewählten Spiels über die ganze Fläche -->
+        <controls:FadingImage Opacity="0.35" Source="{Binding ConsoleStage.Backdrop}" />
+        <controls:FadingImage Source="{Binding ConsoleStage.Background}" />
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Offset="0" Color="#E60C0F12" />
+                    <GradientStop Offset="0.45" Color="#800C0F12" />
+                    <GradientStop Offset="1" Color="#1A0C0F12" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0" Color="#B30C0F12" />
+                    <GradientStop Offset="0.18" Color="#000C0F12" />
+                    <GradientStop Offset="0.5" Color="#000C0F12" />
+                    <GradientStop Offset="0.82" Color="#F20C0F12" />
+                    <GradientStop Offset="1" Color="#FF0C0F12" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Alles Weitere ist für 1080 Pixel Höhe angelegt und wird an den Bildschirm angepasst -->
+        <Grid x:Name="Root">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="140" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="420" />
+                <RowDefinition Height="110" />
+            </Grid.RowDefinitions>
+
+            <!-- Kopfzeile: Reiter, Controller, Uhrzeit -->
+            <DockPanel Margin="96,52,96,0" VerticalAlignment="Top">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="PadStatus" Orientation="Horizontal" Margin="0,0,36,0">
+                        <TextBlock x:Name="PadIcon" Style="{StaticResource Icon}" FontSize="28" Text="&#xE7FC;" />
+                        <TextBlock x:Name="PadText" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="20"
+                                   Foreground="{StaticResource TextMuted}" Text="Kein Controller" />
+                    </StackPanel>
+                    <TextBlock x:Name="Clock" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="30"
+                               FontWeight="SemiBold" Text="12:00" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ContentControl Style="{StaticResource WideGlyph}" Content="LB" />
+                    <TextBlock Text="Alle Spiele" MouseLeftButtonUp="OnAllTabClick">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Tab}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ConsoleFavoritesOnly}" Value="False">
+                                        <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Favoriten" MouseLeftButtonUp="OnFavoritesTabClick">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Tab}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ConsoleFavoritesOnly}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ContentControl Style="{StaticResource WideGlyph}" Content="RB" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Name und Angaben des gewählten Spiels. Steht für die Detailansicht angeordnet und wird über der Reihe nach unten verschoben. -->
+            <StackPanel x:Name="InfoPanel" Grid.Row="1" Grid.RowSpan="2" Margin="96,0,96,140" MaxWidth="1100" HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom" DataContext="{Binding ConsoleSelection}">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="InfoShift" />
+                </StackPanel.RenderTransform>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Margin="0,0,0,10" FontSize="22" Foreground="{StaticResource TextMuted}"
+                           Text="{Binding DataContext.ConsoleStage.Subtitle, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="76" FontWeight="SemiBold" LineHeight="84"
+                           LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="168"
+                           Text="{Binding Title}">
+                    <TextBlock.Effect>
+                        <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.6" Color="#000000" />
+                    </TextBlock.Effect>
+                </TextBlock>
+                <StackPanel Margin="0,18,0,0" Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontSize="22" Text="{Binding Subtitle}" />
+                    <TextBlock Margin="16,0" VerticalAlignment="Center" FontSize="22" Foreground="{StaticResource TextMuted}" Text="·" />
+                    <TextBlock VerticalAlignment="Center" FontSize="22" Foreground="{StaticResource TextMuted}" Text="{Binding StoreName}" />
+                    <Border Margin="20,0,0,0" Padding="12,5" VerticalAlignment="Center" CornerRadius="8" Background="#26FFFFFF">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" FontSize="17" Text="&#xE7FC;" />
+                            <TextBlock Margin="8,0,0,0" FontSize="17" Text="{Binding ControllerText}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Nur in der Detailansicht: Knöpfe, Spielzeit und das Wichtigste zum Spiel.
+                     Feste Höhe, damit der Titel beim Blättern nicht je nach Spiel springt. -->
+                <StackPanel x:Name="DetailsExtra" Height="380" Opacity="0" IsHitTestVisible="False">
+                    <!-- Knöpfe mit leuchtendem Rahmen um den gewählten -->
+                    <StackPanel x:Name="Buttons" Margin="0,34,0,0" Orientation="Horizontal">
+                        <Grid x:Name="PlayButton" Cursor="Hand" MouseLeftButtonUp="OnPlayClick" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform />
+                            </Grid.RenderTransform>
+                            <Border x:Name="PlayRing" Margin="-7" CornerRadius="41" BorderThickness="4" BorderBrush="{StaticResource Text}" Opacity="0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="24" ShadowDepth="0" Color="#FFFFFF" Opacity="0.45" />
+                                </Border.Effect>
+                            </Border>
+                            <Border Height="68" Padding="28,0,34,0" CornerRadius="34"
+                                    Background="{Binding DataContext.ConsoleStage.Accent, RelativeSource={RelativeSource AncestorType=UserControl}, TargetNullValue={StaticResource Accent}, FallbackValue={StaticResource Accent}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanPlayOrStop}" Value="False">
+                                                <Setter Property="Opacity" Value="0.5" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" FontSize="24" Foreground="{StaticResource OnAccent}" Text="&#xE768;" />
+                                    <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="26"
+                                               FontWeight="Bold" Foreground="{StaticResource OnAccent}" Text="{Binding PlayLabel}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid x:Name="FavoriteButton" Margin="22,0,0,0" Cursor="Hand" MouseLeftButtonUp="OnFavoriteClick" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform />
+                            </Grid.RenderTransform>
+                            <Border x:Name="FavoriteRing" Margin="-7" CornerRadius="41" BorderThickness="4" BorderBrush="{StaticResource Text}" Opacity="0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="24" ShadowDepth="0" Color="#FFFFFF" Opacity="0.45" />
+                                </Border.Effect>
+                            </Border>
+                            <Border Height="68" Padding="26,0,32,0" CornerRadius="34" Background="#33FFFFFF" BorderThickness="1" BorderBrush="#40FFFFFF">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="22" Text="&#xE734;">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                        <Setter Property="Text" Value="&#xE735;" />
+                                                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="24"
+                                               FontWeight="SemiBold" Text="Favorit" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel DataContext="{Binding DataContext.ConsoleStage, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                        <ItemsControl Margin="0,40,0,0" ItemsSource="{Binding Statistics}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border MinWidth="210" Margin="0,0,16,0" Padding="24,16" CornerRadius="14" Background="#26FFFFFF">
+                                        <StackPanel>
+                                            <TextBlock FontSize="17" Foreground="{StaticResource TextMuted}" Text="{Binding Label}" />
+                                            <TextBlock Margin="0,6,0,0" FontFamily="{StaticResource DisplayFont}" FontSize="27" FontWeight="SemiBold"
+                                                       Text="{Binding Value}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl Margin="0,26,0,0" ItemsSource="{Binding Highlights}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Width="150" FontSize="20" Foreground="{StaticResource TextMuted}" Text="{Binding Label}" />
+                                        <TextBlock FontSize="20" TextTrimming="CharacterEllipsis" Text="{Binding Value}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Cover-Reihe: die Auswahl bleibt links stehen, die Reihe läuft unter ihr durch -->
+            <Canvas x:Name="ShelfArea" Grid.Row="2" ClipToBounds="False">
+                <Canvas.RenderTransform>
+                    <TranslateTransform x:Name="ShelfDrop" />
+                </Canvas.RenderTransform>
+                <ListBox x:Name="Shelf" Canvas.Left="96" Canvas.Top="44" ItemsSource="{Binding ConsoleGames}"
+                         SelectedItem="{Binding ConsoleSelection}" IsSynchronizedWithCurrentItem="False" Focusable="False"
+                         ItemContainerStyle="{StaticResource ShelfItem}" Background="Transparent" BorderThickness="0"
+                         MouseDoubleClick="OnShelfDoubleClick" AutomationProperties.Name="Spiele">
+                    <ListBox.RenderTransform>
+                        <TranslateTransform x:Name="ShelfShift" />
+                    </ListBox.RenderTransform>
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox">
+                            <ItemsPresenter />
+                        </ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </Canvas>
+
+            <TextBlock Grid.Row="1" Grid.RowSpan="2" MaxWidth="900" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextAlignment="Center" TextWrapping="Wrap" FontSize="30" Foreground="{StaticResource TextMuted}"
+                       Text="{Binding ConsoleEmptyText}" />
+
+            <!-- Dunkelt die nach unten gerückte Reihe hinter der Tastenhilfe ab -->
+            <Rectangle Grid.Row="3" Margin="0,-40,0,0" IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#000C0F12" />
+                        <GradientStop Offset="0.45" Color="#F20C0F12" />
+                        <GradientStop Offset="1" Color="#FF0C0F12" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <!-- Tastenhilfe -->
+            <DockPanel Grid.Row="3" Margin="96,0,56,40" VerticalAlignment="Bottom">
+                <TextBlock x:Name="CountLabel" VerticalAlignment="Center" FontSize="21" Foreground="{StaticResource TextMuted}" Text="{Binding ConsoleCountText}"
+                           Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}" />
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}">
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#3FB950" Content="A" />
+                        <TextBlock Text="Auswählen">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ConsoleShowsDetails}" Value="False">
+                                            <Setter Property="Text" Value="Öffnen" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding ConsoleShowsDetails, Converter={StaticResource BoolToVisibility}}">
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#E5484D" Content="B" />
+                        <TextBlock Style="{StaticResource HintText}" Text="Zurück" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}">
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#F2C230" Content="Y" />
+                        <TextBlock Text="Favorit">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ConsoleSelection.IsFavorite}" Value="True">
+                                            <Setter Property="Text" Value="Kein Favorit mehr" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <ContentControl Style="{StaticResource WideGlyph}" FontFamily="{StaticResource IconFont}" FontSize="16" Content="&#xE700;" />
+                    <TextBlock Style="{StaticResource HintText}" Text="Menü" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Meldungen des Launchers, z. B. "Steam wird gestartet …" -->
+            <Border Grid.RowSpan="4" MaxWidth="900" Margin="0,40,0,0" Padding="28,16" HorizontalAlignment="Center" VerticalAlignment="Top"
+                    CornerRadius="16" BorderThickness="2" Background="#F2151A1F">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding MessageIsError}" Value="True">
+                                <Setter Property="BorderBrush" Value="{StaticResource Danger}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Message}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock FontSize="22" TextWrapping="Wrap" Text="{Binding Message}" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+        </Grid>
+
+        <!-- Menü von rechts -->
+        <Grid x:Name="MenuLayer" Background="#990C0F12" Visibility="Collapsed" MouseLeftButtonUp="OnMenuBackgroundClick">
+            <Border x:Name="MenuPanel" HorizontalAlignment="Right" Background="#F7151A1F" BorderThickness="1,0,0,0" BorderBrush="{StaticResource Line}">
+                <Grid x:Name="MenuRoot" Width="560">
+                    <DockPanel Margin="48,64,48,40">
+                        <TextBlock DockPanel.Dock="Top" Margin="22,0,0,36" FontFamily="{StaticResource DisplayFont}" FontSize="40"
+                                   FontWeight="SemiBold" Text="Menü" />
+                        <StackPanel DockPanel.Dock="Bottom" Margin="22,0,0,0" Orientation="Horizontal">
+                            <ContentControl Style="{StaticResource PadGlyph}" Background="#3FB950" Content="A" />
+                            <TextBlock Style="{StaticResource HintText}" Text="Auswählen" />
+                            <ContentControl Style="{StaticResource PadGlyph}" Background="#E5484D" Content="B" />
+                            <TextBlock Style="{StaticResource HintText}" Text="Zurück" />
+                        </StackPanel>
+                        <ListBox x:Name="MenuList" Focusable="False" Background="Transparent" BorderThickness="0"
+                                 ItemContainerStyle="{StaticResource MenuEntry}" MouseLeftButtonUp="OnMenuListClick"
+                                 AutomationProperties.Name="Menü">
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter />
+                                </ControlTemplate>
+                            </ListBox.Template>
+                        </ListBox>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Rückfrage, z. B. vor dem Beenden eines Spiels -->
+        <Grid Background="#CC0C0F12" Visibility="{Binding HasDialog, Converter={StaticResource BoolToVisibility}}">
+            <Border x:Name="ConfirmCard" MaxWidth="820" Padding="48,40" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    CornerRadius="20" BorderThickness="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                    DataContext="{Binding ConfirmDialog}">
+                <StackPanel>
+                    <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="38" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Title}" />
+                    <TextBlock Margin="0,18,0,0" FontSize="23" LineHeight="34" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"
+                               Text="{Binding Text}" />
+                    <StackPanel Margin="0,40,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#E5484D" Content="B" />
+                        <TextBlock Style="{StaticResource HintText}" Text="Abbrechen" Cursor="Hand" MouseLeftButtonUp="OnCancelClick" />
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#3FB950" Content="A" />
+                        <TextBlock Style="{StaticResource HintText}" Margin="12,0,0,0" FontWeight="SemiBold" Text="{Binding ConfirmLabel}"
+                                   Cursor="Hand" MouseLeftButtonUp="OnConfirmClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
