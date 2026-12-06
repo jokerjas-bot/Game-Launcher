@@ -42,11 +42,31 @@ public interface IStoreProvider
     /// <exception cref="LaunchException">Mit einer für den Nutzer lesbaren Meldung.</exception>
     void OpenInClient(Game game) => throw new NotSupportedException();
 
+    /// <summary>Ob Store-Seite, Dateiprüfung und Deinstallation über den Store-Client gehen.</summary>
+    bool CanManage => false;
+
+    /// <summary>Führt eine Verwaltungsaktion im Store-Client oder Browser aus.</summary>
+    /// <exception cref="LaunchException">Mit einer für den Nutzer lesbaren Meldung.</exception>
+    void Manage(Game game, ManageAction action) => throw new NotSupportedException();
+
     /// <summary>Ob der Client läuft, weil der Launcher ihn für ein Spiel gestartet hat.</summary>
     bool ClientStartedByLauncher => false;
 
     /// <summary>Bittet den Client, sich zu beenden. Erzwingt nichts.</summary>
     void CloseClient() => throw new NotSupportedException();
+}
+
+/// <summary>Was sich an einem installierten Spiel über den Store verwalten lässt.</summary>
+public enum ManageAction
+{
+    /// <summary>Seite des Spiels im Store, im Browser.</summary>
+    StorePage,
+
+    /// <summary>Spieldateien prüfen und reparieren.</summary>
+    Verify,
+
+    /// <summary>Deinstallation; der Store-Client fragt selbst noch einmal nach.</summary>
+    Uninstall,
 }
 
 /// <summary>Startfehler, dessen Meldung direkt in der Oberfläche angezeigt werden darf.</summary>

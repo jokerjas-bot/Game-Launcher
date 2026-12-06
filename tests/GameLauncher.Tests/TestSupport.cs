@@ -67,9 +67,52 @@ internal sealed class FakeDesktop : IDesktop
 
     public void StartInstaller(string path) => StartedInstallers.Add(path);
 
+    public List<PowerAction> PowerActions { get; } = [];
+
+    public void Power(PowerAction action) => PowerActions.Add(action);
+
+    public string? PowerScheme { get; set; } = "ausgewogen";
+
+    /// <summary>Energiepläne, die es auf diesem "PC" gibt.</summary>
+    public HashSet<string> PowerSchemes { get; } = ["ausgewogen", SystemTuning.HighPerformance];
+
+    public List<int> PrioritizedProcesses { get; } = [];
+
+    public List<bool> LauncherBackground { get; } = [];
+
+    public List<RunningApp> RunningApps { get; } = [];
+
+    public List<string> StartedApps { get; } = [];
+
+    public string? GetPowerScheme() => PowerScheme;
+
+    public bool SetPowerScheme(string scheme)
+    {
+        if (!PowerSchemes.Contains(scheme))
+        {
+            return false;
+        }
+
+        PowerScheme = scheme;
+        return true;
+    }
+
+    public void Prioritize(IReadOnlyCollection<int> processIds) => PrioritizedProcesses.AddRange(processIds);
+
+    public void SetLauncherBackground(bool background) => LauncherBackground.Add(background);
+
+    public IReadOnlyList<RunningApp> FindApps(IReadOnlyCollection<string> names) =>
+        RunningApps.Where(a => names.Contains(a.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+
+    public void StartApp(string path) => StartedApps.Add(path);
+
     public string? PickExecutable() => Executable;
 
     public string? PickImage() => Image;
+
+    public string? SaveFile { get; set; }
+
+    public string? PickSaveFile(string title, string fileName, string filter) => SaveFile;
 
     public void OpenFolder(string path) => OpenedFolders.Add(path);
 

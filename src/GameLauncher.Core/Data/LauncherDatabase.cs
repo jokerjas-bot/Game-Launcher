@@ -242,6 +242,17 @@ public sealed class LauncherDatabase : IDisposable
         return command;
     }
 
+    /// <summary>Kopiert die ganze Datenbank in eine Datei, auch während der Launcher sie benutzt.</summary>
+    public void BackupTo(string file)
+    {
+        lock (_gate)
+        {
+            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+            target.Open();
+            _connection.BackupDatabase(target);
+        }
+    }
+
     public void Dispose()
     {
         lock (_gate)

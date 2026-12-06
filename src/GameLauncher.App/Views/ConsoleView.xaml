@@ -207,11 +207,29 @@
             <!-- Kopfzeile: Reiter, Controller, Uhrzeit -->
             <DockPanel Margin="96,52,96,0" VerticalAlignment="Top">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Leistungsanzeige: Auslastung von Prozessor, Grafikkarte und Arbeitsspeicher -->
+                    <StackPanel x:Name="Performance" Margin="0,0,36,0" Orientation="Horizontal" VerticalAlignment="Center"
+                                Visibility="{Binding ConsolePerformance, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Style="{StaticResource Icon}" FontSize="22" Foreground="{StaticResource TextMuted}" Text="&#xE9D9;" />
+                        <TextBlock x:Name="PerformanceText" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="19"
+                                   Foreground="{StaticResource TextMuted}" Text="CPU – · RAM –" />
+                    </StackPanel>
+                    <!-- Läuft gerade ein Spiel, steht es hier mit der Dauer der Sitzung -->
+                    <Border x:Name="NowPlaying" Margin="0,0,36,0" Padding="16,7" VerticalAlignment="Center" CornerRadius="19"
+                            Background="#26FFFFFF" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="10" Height="10" VerticalAlignment="Center" Fill="{StaticResource Accent}" />
+                            <TextBlock x:Name="NowPlayingText" Margin="12,0,0,0" MaxWidth="420" VerticalAlignment="Center" FontSize="19"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="PadStatus" Orientation="Horizontal" Margin="0,0,36,0">
                         <TextBlock x:Name="PadIcon" Style="{StaticResource Icon}" FontSize="28" Text="&#xE7FC;" />
                         <TextBlock x:Name="PadText" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="20"
                                    Foreground="{StaticResource TextMuted}" Text="Kein Controller" />
                     </StackPanel>
+                    <TextBlock x:Name="DateLabel" Margin="0,0,16,0" VerticalAlignment="Center" FontSize="20"
+                               Foreground="{StaticResource TextMuted}" />
                     <TextBlock x:Name="Clock" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="30"
                                FontWeight="SemiBold" Text="12:00" />
                 </StackPanel>
@@ -420,8 +438,10 @@
 
             <!-- Tastenhilfe -->
             <DockPanel Grid.Row="3" Margin="96,0,56,40" VerticalAlignment="Bottom">
-                <TextBlock x:Name="CountLabel" VerticalAlignment="Center" FontSize="21" Foreground="{StaticResource TextMuted}" Text="{Binding ConsoleCountText}"
-                           Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}" />
+                <TextBlock x:Name="CountLabel" VerticalAlignment="Center" FontSize="21" Foreground="{StaticResource TextMuted}"
+                           Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}">
+                    <Run Text="{Binding ConsoleCountText, Mode=OneWay}" /><Run Text=" · sortiert nach " /><Run Text="{Binding ConsoleSortText, Mode=OneWay}" />
+                </TextBlock>
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <StackPanel Orientation="Horizontal" Visibility="{Binding ConsoleSelection, Converter={StaticResource NullToCollapsed}}">
                         <ContentControl Style="{StaticResource PadGlyph}" Background="#3FB950" Content="A" />
@@ -455,10 +475,34 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ConsoleShowsDetails}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ConsoleSelection}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <ContentControl Style="{StaticResource PadGlyph}" Background="#3B82F6" Foreground="{StaticResource Text}" Content="X" />
+                        <TextBlock Style="{StaticResource HintText}" Text="Sortieren" />
+                    </StackPanel>
                     <ContentControl Style="{StaticResource WideGlyph}" FontFamily="{StaticResource IconFont}" FontSize="16" Content="&#xE700;" />
                     <TextBlock Style="{StaticResource HintText}" Text="Menü" />
                 </StackPanel>
             </DockPanel>
+
+            <!-- Anfangsbuchstabe nach einem Sprung mit LT/RT -->
+            <Border x:Name="JumpBadge" Grid.RowSpan="4" Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    CornerRadius="32" Background="#E6151A1F" BorderThickness="1" BorderBrush="{StaticResource Line}" Opacity="0"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="JumpText" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}"
+                           FontSize="110" FontWeight="SemiBold" />
+            </Border>
 
             <!-- Meldungen des Launchers, z. B. "Steam wird gestartet …" -->
             <Border Grid.RowSpan="4" MaxWidth="900" Margin="0,40,0,0" Padding="28,16" HorizontalAlignment="Center" VerticalAlignment="Top"
@@ -485,7 +529,7 @@
             <Border x:Name="MenuPanel" HorizontalAlignment="Right" Background="#F7151A1F" BorderThickness="1,0,0,0" BorderBrush="{StaticResource Line}">
                 <Grid x:Name="MenuRoot" Width="560">
                     <DockPanel Margin="48,64,48,40">
-                        <TextBlock DockPanel.Dock="Top" Margin="22,0,0,36" FontFamily="{StaticResource DisplayFont}" FontSize="40"
+                        <TextBlock x:Name="MenuTitle" DockPanel.Dock="Top" Margin="22,0,0,36" FontFamily="{StaticResource DisplayFont}" FontSize="40"
                                    FontWeight="SemiBold" Text="Menü" />
                         <StackPanel DockPanel.Dock="Bottom" Margin="22,0,0,0" Orientation="Horizontal">
                             <ContentControl Style="{StaticResource PadGlyph}" Background="#3FB950" Content="A" />
@@ -506,6 +550,39 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- Ruhebildschirm nach längerer Pause: Bild des gewählten Spiels, groß die Uhrzeit -->
+        <Grid x:Name="IdleLayer" Background="#0C0F12" Visibility="Collapsed" Cursor="None" MouseLeftButtonUp="OnIdleClick">
+            <controls:FadingImage Opacity="0.55" Source="{Binding ConsoleStage.Background}" RenderTransformOrigin="0.5,0.5">
+                <controls:FadingImage.RenderTransform>
+                    <ScaleTransform x:Name="IdleZoom" />
+                </controls:FadingImage.RenderTransform>
+            </controls:FadingImage>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#660C0F12" />
+                        <GradientStop Offset="0.6" Color="#990C0F12" />
+                        <GradientStop Offset="1" Color="#F20C0F12" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Viewbox Stretch="Uniform">
+                <Grid Width="1920" Height="1080">
+                    <StackPanel Margin="120,0,0,120" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                        <TextBlock x:Name="IdleClock" FontFamily="{StaticResource DisplayFont}" FontSize="168" FontWeight="SemiBold" Text="12:00">
+                            <TextBlock.Effect>
+                                <DropShadowEffect BlurRadius="30" ShadowDepth="0" Opacity="0.6" Color="#000000" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                        <TextBlock x:Name="IdleDate" Margin="6,0,0,0" FontSize="36" Foreground="{StaticResource TextMuted}" />
+                        <TextBlock Margin="6,48,0,0" FontSize="24" Foreground="{StaticResource TextMuted}" Text="Drücke eine beliebige Taste" />
+                    </StackPanel>
+                </Grid>
+            </Viewbox>
+        </Grid>
+
+        <!-- Startanimation, während ein Spiel startet -->
 
         <!-- Rückfrage, z. B. vor dem Beenden eines Spiels -->
         <Grid Background="#CC0C0F12" Visibility="{Binding HasDialog, Converter={StaticResource BoolToVisibility}}">

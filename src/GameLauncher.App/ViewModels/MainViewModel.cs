@@ -32,6 +32,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Kürzerer Abstand, solange auf den Start oder das Ende eines Spiels gewartet wird.</summary>
     private static readonly TimeSpan ShortPollInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>Gleich nach dem Schließen des Spielfensters, damit die Rückkehr zur Bibliothek nicht wartet.</summary>
+    private static readonly TimeSpan ExitPollInterval = TimeSpan.FromSeconds(0.5);
+
+    private DateTime _pollSoonUntil;
+
     private static readonly TimeSpan InfoDuration = TimeSpan.FromSeconds(5);
 
     /// <summary>Danach gilt ein Start als abgebrochen, z. B. weil im Store-Client eine Rückfrage geschlossen wurde.</summary>
@@ -95,6 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
         _sortByRecent = services.Settings.SortByRecent;
         _showAsList = services.Settings.ShowAsList;
         _isConsoleMode = services.Settings.ConsoleMode;
+        _consoleSort = services.Settings.ConsoleSort;
         StoreFilters = [new(null, "Alle Spiele"), .. services.Library.Providers.Select(p => new StoreFilterOption(p.Id, p.DisplayName))];
         _storeFilter = StoreFilters[0];
 
@@ -136,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Beginnt mit der Überwachung. Sie läuft auch ohne Fenster weiter, um Spielzeit zu erfassen.</summary>
     public void StartMonitoring()
     {
+        RestorePowerScheme();
         _pollTimer.Start();
         StartUpdateChecks();
     }
@@ -143,6 +150,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Hält die Überwachung an und speichert laufende Sitzungen.</summary>
     public void StopMonitoring()
     {
+        if (IsGameModeActive)
+        {
+            ExitGameMode();
+        }
+
         _pollTimer.Stop();
         _updateTimer.Stop();
         _services.Playtime.Stop();
@@ -317,11 +329,18 @@ public sealed partial class MainViewModel : ObservableObject
     private void ShowPlayStates(IReadOnlyList<GameTileViewModel> tiles, IReadOnlySet<string> running)
     {
         var anyEnded = false;
+        var started = new List<GameTileViewModel>();
         foreach (var tile in tiles)
         {
             if (running.Contains(tile.Game.Key))
             {
                 tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
+                if (tile.State is PlayState.Idle or PlayState.Launching)
+                {
+                    tile.RunningSince = DateTime.UtcNow;
+                    started.Add(tile);
+                }
+
                 if (tile.State != PlayState.Stopping)
                 {
                     tile.State = PlayState.Running;
@@ -336,10 +355,13 @@ public sealed partial class MainViewModel : ObservableObject
                 tile.State = PlayState.Idle;
                 tile.Playtime = _services.Playtime.TotalOf(tile.Game.Key);
                 anyEnded = true;
+                _ = CloseLaunchSplashAsync(tile);
+                ShowSessionSummary(tile);
             }
             else if (tile.State == PlayState.Launching && DateTime.UtcNow - tile.LaunchedAt > LaunchGracePeriod)
             {
                 tile.State = PlayState.Idle;
+                CancelLaunchSplash(tile);
             }
         }
 
@@ -354,6 +376,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         UpdateStage();
+        UpdateNowPlaying();
+        _ = UpdateGameModeAsync(started);
+        foreach (var tile in started)
+        {
+            OnGameStarted(tile);
+        }
         if (anyEnded)
         {
             GameEnded?.Invoke(this, EventArgs.Empty);
@@ -362,9 +390,22 @@ public sealed partial class MainViewModel : ObservableObject
         UpdatePollInterval();
     }
 
+    /// <summary>Nach dem Spielen eine kurze Bilanz, z. B. "Valheim beendet · 1 Std. 20 Min. gespielt".</summary>
+    private void ShowSessionSummary(GameTileViewModel tile)
+    {
+        if (_services.Settings.SessionSummary && tile.RunningSince is { } since && DateTime.UtcNow - since >= TimeSpan.FromMinutes(1))
+        {
+            ShowInfo($"{tile.Title} beendet · {PlayedText.Duration(DateTime.UtcNow - since)} gespielt");
+        }
+
+        tile.RunningSince = null;
+    }
+
     private void UpdatePollInterval()
     {
-        var interval = _tiles.Any(t => t.State is PlayState.Launching or PlayState.Stopping) ? ShortPollInterval : PollInterval;
+        var interval = DateTime.UtcNow < _pollSoonUntil ? ExitPollInterval
+            : _tiles.Any(t => t.State is PlayState.Launching or PlayState.Stopping) ? ShortPollInterval
+            : PollInterval;
         if (_pollTimer.Interval != interval)
         {
             _pollTimer.Interval = interval;

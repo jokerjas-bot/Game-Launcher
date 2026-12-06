@@ -28,7 +28,11 @@ public partial class App : Application
     private MainViewModel? _viewModel;
     private TrayIcon? _tray;
     private Window? _window;
+    private LaunchSplashWindow? _splash;
     private bool _isExiting;
+
+    /// <summary>Die Bibliothek ist wegen eines Spielstarts verschwunden und kommt danach wieder.</summary>
+    private bool _hiddenForGame;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -53,11 +57,24 @@ public partial class App : Application
 
         _viewModel = CreateViewModel();
         _viewModel.PropertyChanged += OnViewModelChanged;
+        _viewModel.GameStarted += (_, _) => OnGameStarted();
+        _viewModel.GameEnded += (_, _) => OnGameEnded();
+        _viewModel.ReturnToLibrary += (_, _) => OnReturnToLibrary();
+        _splash = new LaunchSplashWindow(_viewModel, () => _window);
+
+        // Spiele mit eigener Auflösung schalten den Bildschirm um; danach zeichnet WPF nicht immer von selbst neu.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(LaunchSplashWindow.RedrawAll);
         _tray = new TrayIcon("Game Launcher", CreateTrayMenu);
         _tray.Clicked += ShowWindow;
         _viewModel.StartMonitoring();
 
-        if (startInTray)
+        if (startInTray && _settings!.AutostartConsole)
+        {
+            // Wie eine Konsole: der PC startet direkt in die Spielebibliothek im Vollbild.
+            _viewModel.IsConsoleMode = true;
+            ShowWindow();
+        }
+        else if (startInTray)
         {
             _viewModel.RefreshCommand.Execute(null);
         }
@@ -188,6 +205,53 @@ public partial class App : Application
             GC.WaitForPendingFinalizers();
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         });
+    }
+
+    /// <summary>"Nach dem Start" aus den Einstellungen; der Konsolenmodus geht ohnehin in den Hintergrund.</summary>
+    private void OnGameStarted()
+    {
+        if (_window is not MainWindow window)
+        {
+            return;
+        }
+
+        switch (_settings!.AfterLaunch)
+        {
+            case LaunchBehavior.Minimize:
+                window.WindowState = WindowState.Minimized;
+                _hiddenForGame = true;
+                break;
+            case LaunchBehavior.Tray when _settings.KeepRunningInTray:
+                window.Close();
+                _hiddenForGame = true;
+                break;
+            case LaunchBehavior.Tray:
+                window.WindowState = WindowState.Minimized; // ohne Infobereich würde Schließen den Launcher beenden
+                _hiddenForGame = true;
+                break;
+        }
+    }
+
+    private void OnGameEnded()
+    {
+        // Ein Vollbildspiel kann WPF beim Zeichnen durcheinanderbringen; ein frisches Bild für alle Fenster.
+        LaunchSplashWindow.RedrawAll();
+        if (_hiddenForGame && !_viewModel!.IsAnyGameActive)
+        {
+            _hiddenForGame = false;
+            if (_settings!.ReturnAfterPlaying)
+            {
+                ShowWindow();
+            }
+        }
+    }
+
+    /// <summary>Unter der Schließanimation kommt die Bibliothek nach vorn, ohne auf das Prozessende zu warten.</summary>
+    private void OnReturnToLibrary()
+    {
+        _hiddenForGame = false;
+        LaunchSplashWindow.RedrawAll();
+        ShowWindow();
     }
 
     private void Quit()

@@ -9,6 +9,10 @@ Ein Launcher für Windows, der alle installierten Spiele aus Steam, Epic Games u
 - **Konsolenmodus:** Vollbild wie auf einer Konsole, ganz mit dem Controller bedienbar. Er zeigt nur Spiele, die sich mit Controller spielen lassen.
 - **Spielseite:** Startknopf, Spielzeit, letzte Sitzungen und Angaben wie Genre, Bewertung und Größe.
 - **Schnell finden:** Suche, Favoriten, Filter und Sortierung nach Name oder „zuletzt gespielt“.
+- **Startanimation:** Beim Spielstart füllen Bild und Cover des Spiels den Bildschirm, mit Lichtringen und Ladeband. Sie verdeckt dabei auch „Spiel wird gestartet“ von Steam und Anti-Cheat-Fenster, bis das echte Spielfenster da ist, und bleibt dann bis zum Spielende dahinter. Beim Beenden blendet eine Schließanimation zurück zur Bibliothek über. Overlays, die schon vor dem Start offen waren, bleiben unangetastet. B oder ein Klick blendet sie aus; ohne großes Spielfenster gibt sie nach 40 Sekunden den Platz oben frei, z. B. für eine Frage von Steam.
+- **Spielmodus:** Solange ein Spiel läuft, tritt der Launcher zurück und räumt auf: niedrige eigene Priorität, weniger Arbeitsspeicher, keine Update-Suche. Auf Wunsch kommen Energieplan „Höchstleistung“, Vorrang für das Spiel und das Beenden von Programmen aus einer Liste dazu. Danach ist alles wie vorher, und die Programme starten wieder.
+- **Leistungsanzeige:** Im Konsolenmodus stehen CPU, GPU und RAM oben in der Kopfzeile.
+- **Steam-Spiele verwalten:** Store-Seite öffnen, Spieldateien prüfen und deinstallieren, direkt per Rechtsklick.
 - **Spiele beenden:** erst höflich wie mit dem X des Fensters, auf Wunsch auch erzwungen. Riot-Spiele sind davon ausgenommen.
 - **Spielzeit:** Der Launcher zählt mit, solange er läuft, auch ohne Fenster im Infobereich.
 - **Eigene Spiele:** Jede EXE lässt sich hinzufügen.
@@ -43,6 +47,7 @@ Die fertigen Dateien gibt es unter [Releases](https://github.com/jokerjas-bot/Ga
 | Strg+F | Suchen |
 | F5 | Bibliothek neu einlesen |
 | Esc | Dialog schließen oder Suche leeren |
+| F11 | Zwischen Desktop- und Konsolenmodus wechseln |
 
 ### Konsolenmodus
 
@@ -56,15 +61,43 @@ Eingeschaltet wird er über das Controller-Symbol oben rechts. Der Launcher wech
 | B oder nach unten | Rücktaste | Zurück zur Reihe, Menü oder Rückfrage schließen |
 | Y | F | Favorit an oder aus |
 | LB / RB | Q / E | Zwischen „Alle Spiele“ und „Favoriten“ wechseln |
-| Menü-Taste | Esc | Menü mit Desktop-Modus, Neu einlesen, Tönen und Schließen |
+| X | S | Sortieren: zuletzt gespielt, Name oder Spielzeit |
+| LT / RT | Pos1 / Ende | Großer Sprung: nach Namen sortiert zum vorigen oder nächsten Buchstaben, sonst sechs Spiele weiter |
+| Menü-Taste | Esc | Menü mit „Überrasch mich“, Neu einlesen, Tönen, Vibration, Windows-Desktop, Desktop-Modus und Ein/Aus |
+| View + Menü zusammen | | Holt den Launcher aus dem Hintergrund zurück, solange kein Spiel läuft |
 
 Ein einzelner Druck auf A startet nie direkt ein Spiel. Beim Blättern geht so nichts aus Versehen los. Blättern, Bestätigen und Starten sind mit leisen Tönen hinterlegt. Im Menü lassen sie sich ausschalten.
 
 - Gezeigt werden Spiele, für die Steam oder der Epic Store Controller-Unterstützung angibt. Fehlt die Angabe, etwa bei Riot oder bei manchen Epic-Spielen, gibst du das Spiel im Desktop-Modus per Rechtsklick mit „Im Konsolenmodus zeigen“ frei. Genauso nimmst du ein Spiel heraus.
 - Unterstützt werden Xbox-Controller und alles, was sich bei Windows als solcher meldet. PlayStation-Controller funktionieren über Steam Input oder DS4Windows.
+- Wie eine Konsole bleibt der Launcher vorn: Schiebt sich ein anderes Programm davor, etwa ein Store-Client oder eine Meldung, holt er sich nach gut einer Sekunde den Vordergrund zurück. Er bleibt hinten, wenn du selbst gewechselt hast (Mausklick, Alt+Tab, Windows-Taste, Minimieren oder „Zum Windows-Desktop“ im Menü), solange ein Spiel startet oder läuft und wenn ein anderes Programm im Vollbild ist. Drängt sich ein Programm dreimal hintereinander davor, gibt er nach.
+- Oben stehen das laufende Spiel mit der Dauer der Sitzung, der Akkustand des Controllers sowie Datum und Uhrzeit. Ist der Akku fast leer, erscheint ein Hinweis.
+- Beim Starten eines Spiels und bei Favoriten vibriert der Controller kurz. Im Menü lässt sich das ausschalten.
+- Nach fünf Minuten ohne Eingabe zeigt der Launcher einen Ruhebildschirm mit Uhrzeit. Eine beliebige Taste weckt ihn, ohne etwas auszulösen.
+- Nach jedem Spiel zeigt der Launcher kurz, wie lange du gespielt hast.
+- Unter „Ein/Aus“ im Menü gibt es Energiesparmodus, Neustart und Herunterfahren des PCs, jeweils mit Rückfrage.
 - Der Controller steuert den Launcher nur, solange er vorn ist. Läuft ein Spiel im Vordergrund, reagiert der Launcher nicht auf deine Eingaben. Nach dem Spielen kommt er von selbst wieder nach vorn.
 
 Beim Schließen des Fensters läuft der Launcher im Infobereich weiter, damit er die Spielzeit erfassen kann. Ganz beenden lässt er sich dort per Rechtsklick. Beides ist in den Einstellungen änderbar, ebenso der Start mit Windows.
+
+### Einstellungen
+
+Unter Einstellungen (im Konsolenmodus unter Menü → Einstellungen):
+
+| Bereich | Einstellung |
+| --- | --- |
+| Spielstart | Startanimation, Bibliothek beim Spielen offen lassen, minimieren oder in den Infobereich, nach dem Spielen zurück zum Launcher, Spielzeit-Bilanz |
+| Konsolenmodus | Mit Windows direkt im Konsolenmodus starten, im Vordergrund halten, Töne und Lautstärke, Vibration, Leistungsanzeige, Ruhebildschirm nach 2 bis 30 Minuten oder aus |
+| Spielmodus | Energieplan „Höchstleistung“, Vorrang fürs Spiel, Programme zum Beenden |
+| Über | Sicherung erstellen: Favoriten, Spielzeit, eigene Spiele und Einstellungen in eine Datei. Zum Wiederherstellen ersetzt du `library.db` im Datenordner, während der Launcher beendet ist. |
+
+### Spielmodus
+
+Er greift von selbst, sobald ein Spiel läuft, egal ob es über den Launcher oder anders gestartet wurde. Einstellen lässt er sich unter Einstellungen → Spielmodus:
+
+- **Energieplan „Höchstleistung“:** Danach gilt wieder dein bisheriger Plan, auch wenn der PC zwischendurch ausging. Gibt es den Plan auf deinem PC nicht, bleibt alles unverändert.
+- **Vorrang für das Spiel:** Priorität „Höher als normal“, nicht „Hoch“, damit Ton und Maus flüssig bleiben. Spiele mit Anti-Cheat erlauben das manchmal nicht; dann bleibt es beim Normalwert.
+- **Programme beenden:** Programmnamen mit Komma getrennt, z. B. `OneDrive, Teams, Spotify`. Sie werden erst gebeten, sich zu schließen. Wer nach acht Sekunden noch läuft, wird beendet. Nach dem Spiel startet der Launcher sie wieder. Standardmäßig steht hier nichts.
 
 ## Gut zu wissen
 

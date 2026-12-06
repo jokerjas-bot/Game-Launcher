@@ -93,6 +93,14 @@
         <MenuItem Header="{Binding ControllerLabel}" Command="{Binding Owner.ToggleControllerCommand}" CommandParameter="{Binding}"
                   ToolTip="Im Konsolenmodus erscheinen nur Spiele, die sich mit Controller spielen lassen" />
         <Separator />
+        <MenuItem Header="Store-Seite öffnen" Command="{Binding Owner.ShowStorePageCommand}" CommandParameter="{Binding}"
+                  Visibility="{Binding CanManage, Converter={StaticResource BoolToVisibility}}" />
+        <MenuItem Header="Spieldateien prüfen" Command="{Binding Owner.VerifyGameCommand}" CommandParameter="{Binding}"
+                  ToolTip="Steam prüft die Dateien und lädt beschädigte neu herunter"
+                  Visibility="{Binding CanManage, Converter={StaticResource BoolToVisibility}}" />
+        <MenuItem Header="Deinstallieren …" Command="{Binding Owner.UninstallGameCommand}" CommandParameter="{Binding}"
+                  ToolTip="Steam fragt vorher noch einmal nach"
+                  Visibility="{Binding CanManage, Converter={StaticResource BoolToVisibility}}" />
         <MenuItem Header="Im Store-Client öffnen" Command="{Binding Owner.OpenInClientCommand}" CommandParameter="{Binding}"
                   ToolTip="Für Updates, Reparieren und Deinstallieren"
                   Visibility="{Binding CanOpenInClient, Converter={StaticResource BoolToVisibility}}" />

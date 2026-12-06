@@ -40,6 +40,118 @@ public sealed class LauncherSettings(LauncherDatabase database)
         set => SetFlag("console_sounds", value);
     }
 
+    /// <summary>Vibration beim Starten eines Spiels und bei Favoriten.</summary>
+    public bool ConsoleRumble
+    {
+        get => GetFlag("console_rumble", true);
+        set => SetFlag("console_rumble", value);
+    }
+
+    /// <summary>Leistungsanzeige mit CPU, GPU und RAM in der Kopfzeile des Konsolenmodus.</summary>
+    public bool ConsolePerformance
+    {
+        get => GetFlag("console_performance", true);
+        set => SetFlag("console_performance", value);
+    }
+
+    /// <summary>Spielmodus: Energieplan "Höchstleistung", solange ein Spiel läuft.</summary>
+    public bool GameModePowerPlan
+    {
+        get => GetFlag("game_mode_power", true);
+        set => SetFlag("game_mode_power", value);
+    }
+
+    /// <summary>Spielmodus: Das Spiel bekommt Vorrang vor anderen Programmen.</summary>
+    public bool GameModePriority
+    {
+        get => GetFlag("game_mode_priority", true);
+        set => SetFlag("game_mode_priority", value);
+    }
+
+    /// <summary>Spielmodus: Programme, die beim Spielen geschlossen und danach wieder gestartet werden, z. B. "OneDrive, Teams".</summary>
+    public IReadOnlyList<string> GameModeCloseApps
+    {
+        get => (database.GetSetting("game_mode_close") ?? "")
+            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(name => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        set => database.SetSetting("game_mode_close", string.Join(", ", value));
+    }
+
+    /// <summary>
+    /// Energieplan von vor dem Spiel. Steht er beim Start noch da, ist der Launcher während eines Spiels abgestürzt
+    /// oder der PC ging aus; dann wird er nachträglich wiederhergestellt.
+    /// </summary>
+    public string? SavedPowerScheme
+    {
+        get => database.GetSetting("saved_power_scheme");
+        set => database.SetSetting("saved_power_scheme", value);
+    }
+
+    /// <summary>Vollbild-Animation mit Cover und Titel, während ein Spiel startet.</summary>
+    public bool LaunchAnimation
+    {
+        get => GetFlag("launch_animation", true);
+        set => SetFlag("launch_animation", value);
+    }
+
+    /// <summary>Was das Bibliotheksfenster tut, sobald ein Spiel läuft.</summary>
+    public LaunchBehavior AfterLaunch
+    {
+        get => Enum.TryParse<LaunchBehavior>(database.GetSetting("after_launch"), out var value) && Enum.IsDefined(value) ? value : LaunchBehavior.Stay;
+        set => database.SetSetting("after_launch", value.ToString());
+    }
+
+    /// <summary>Nach dem Spielen kommt der Launcher wieder nach vorn.</summary>
+    public bool ReturnAfterPlaying
+    {
+        get => GetFlag("return_after_playing", true);
+        set => SetFlag("return_after_playing", value);
+    }
+
+    /// <summary>Nach dem Spielen kurz anzeigen, wie lange gespielt wurde.</summary>
+    public bool SessionSummary
+    {
+        get => GetFlag("session_summary", true);
+        set => SetFlag("session_summary", value);
+    }
+
+    /// <summary>Lautstärke der Töne im Konsolenmodus, 0 bis 100.</summary>
+    public int SoundVolume
+    {
+        get => int.TryParse(database.GetSetting("sound_volume"), out var value) ? Math.Clamp(value, 0, 100) : 60;
+        set => database.SetSetting("sound_volume", Math.Clamp(value, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Minuten bis zum Ruhebildschirm im Konsolenmodus, 0 schaltet ihn ab.</summary>
+    public int ConsoleIdleMinutes
+    {
+        get => int.TryParse(database.GetSetting("console_idle"), out var value) ? Math.Max(0, value) : 5;
+        set => database.SetSetting("console_idle", Math.Max(0, value).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Der Konsolenmodus holt sich den Vordergrund zurück, wenn sich ein Programm davorschiebt.</summary>
+    public bool ConsoleKeepInFront
+    {
+        get => GetFlag("console_front", true);
+        set => SetFlag("console_front", value);
+    }
+
+    /// <summary>Beim Windows-Start gleich im Vollbild-Konsolenmodus öffnen statt nur im Infobereich.</summary>
+    public bool AutostartConsole
+    {
+        get => GetFlag("autostart_console", false);
+        set => SetFlag("autostart_console", value);
+    }
+
+    /// <summary>Reihenfolge der Spiele im Konsolenmodus.</summary>
+    public ConsoleSort ConsoleSort
+    {
+        get => Enum.TryParse<ConsoleSort>(database.GetSetting("console_sort"), out var sort) && Enum.IsDefined(sort) ? sort : ConsoleSort.Recent;
+        set => database.SetSetting("console_sort", value.ToString());
+    }
+
     /// <summary>Steam und Epic nach dem Spielen schließen, sofern der Launcher sie gestartet hat.</summary>
     public bool CloseClientsAfterPlaying
     {
@@ -134,4 +246,24 @@ public sealed class LauncherSettings(LauncherDatabase database)
             return null;
         }
     }
+}
+
+/// <summary>Reihenfolge der Spiele im Konsolenmodus, mit X durchzuschalten.</summary>
+public enum ConsoleSort
+{
+    Recent,
+    Title,
+    Playtime,
+}
+
+/// <summary>Was die Bibliothek tut, sobald ein Spiel läuft.</summary>
+public enum LaunchBehavior
+{
+    /// <summary>Offen lassen.</summary>
+    Stay,
+
+    Minimize,
+
+    /// <summary>Fenster schließen, der Launcher bleibt im Infobereich.</summary>
+    Tray,
 }

@@ -22,6 +22,11 @@ public enum UiSound
 
     MenuDown,
 
+    /// <summary>Großer Sprung mit LT zum vorigen Buchstaben. Mit RT steigt der Ton statt zu fallen.</summary>
+    JumpLeft,
+
+    JumpRight,
+
     /// <summary>Am Rand, oder die Taste hat gerade nichts zu tun.</summary>
     Bump,
 
@@ -83,6 +88,9 @@ public sealed class UiSounds : IDisposable
         }
     }
 
+    /// <summary>Lautstärke von 0 bis 1, gilt ab dem nächsten Ton.</summary>
+    public double Volume { get; set; } = 1;
+
     public void Play(UiSound sound)
     {
         if (_broken)
@@ -100,6 +108,7 @@ public sealed class UiSounds : IDisposable
             var voice = _voices[_nextVoice % _voices.Count];
             _nextVoice++;
             var (data, length) = _sounds[sound];
+            voice.SetVolume(Volume);
             voice.Play(data, length);
         }
         catch (Exception e) when (e is IOException or DllNotFoundException or EntryPointNotFoundException)
@@ -168,6 +177,8 @@ public sealed class UiSounds : IDisposable
         UiSound.MenuDown => Step(349.2, 0.11),
         UiSound.MenuUp => Step(392, 0.11),
 
+        UiSound.JumpLeft => Finish([new(392, 0, 5, 40), new(293.7, 45, 5, 60)], 0.11, wet: 0.16),
+        UiSound.JumpRight => Finish([new(293.7, 0, 5, 40), new(392, 45, 5, 60)], 0.11, wet: 0.16),
         UiSound.Bump => Finish([new(146.8, 0, 6, 50), new(293.7, 0, 5, 22, 0.2)], 0.12, wet: 0.12),
         UiSound.Open => Finish([new(293.7, 0, 6, 85), new(440, 50, 6, 125)], 0.13, wet: 0.2),
         UiSound.Close => Finish([new(440, 0, 6, 75), new(293.7, 45, 6, 115)], 0.12, wet: 0.2),
@@ -347,6 +358,13 @@ public sealed class UiSounds : IDisposable
             return new Voice(handle);
         }
 
+        /// <summary>Lautstärke nur dieses Ausgangs; die Windows-Lautstärke bleibt unberührt.</summary>
+        public void SetVolume(double volume)
+        {
+            var level = (uint)Math.Round(Math.Clamp(volume, 0, 1) * 0xFFFF);
+            _ = waveOutSetVolume(_handle, level | (level << 16));
+        }
+
         public void Play(IntPtr data, int length)
         {
             Release();
@@ -412,6 +430,9 @@ public sealed class UiSounds : IDisposable
             public IntPtr Next;
             public IntPtr Reserved;
         }
+
+        [DllImport("winmm.dll")]
+        private static extern uint waveOutSetVolume(IntPtr handle, uint volume);
 
         [DllImport("winmm.dll")]
         private static extern uint waveOutOpen(out IntPtr handle, uint deviceId, ref WaveFormat format, IntPtr callback, IntPtr instance, uint flags);

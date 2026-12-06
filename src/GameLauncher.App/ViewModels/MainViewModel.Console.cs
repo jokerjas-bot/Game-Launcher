@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +14,9 @@ namespace GameLauncher.App.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    /// <summary>So viele Spiele überspringen die Trigger, wenn nicht nach Namen sortiert ist.</summary>
+    public const int ConsolePageSize = 6;
+
     /// <summary>Beim schnellen Blättern wird das große Bild erst geladen, wenn die Auswahl kurz stehen bleibt.</summary>
     private static readonly TimeSpan ConsoleArtDelay = TimeSpan.FromMilliseconds(120);
 
@@ -48,6 +53,17 @@ public sealed partial class MainViewModel
     [ObservableProperty]
     private string? _consoleEmptyText;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConsoleSortText))]
+    private ConsoleSort _consoleSort;
+
+    /// <summary>Das Spiel, das gerade startet oder läuft, für die Anzeige oben.</summary>
+    [ObservableProperty]
+    private GameTileViewModel? _consoleNowPlaying;
+
+    /// <summary>Mit LT/RT zu einem neuen Anfangsbuchstaben gesprungen; die Oberfläche zeigt ihn groß an.</summary>
+    public event EventHandler<string>? ConsoleJumped;
+
     /// <summary>Ein Spiel wurde beendet. Im Konsolenmodus kehrt der Launcher dann nach vorn zurück.</summary>
     public event EventHandler? GameEnded;
 
@@ -66,19 +82,107 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Zuletzt gespielte zuerst, wie auf einer Konsole üblich.</summary>
+    /// <summary>Ob der Controller beim Starten eines Spiels und bei Favoriten vibriert.</summary>
+    public bool ConsoleRumble
+    {
+        get => _services.Settings.ConsoleRumble;
+        set
+        {
+            _services.Settings.ConsoleRumble = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Lautstärke der Töne, 0 bis 100.</summary>
+    public int SoundVolume
+    {
+        get => _services.Settings.SoundVolume;
+        set
+        {
+            _services.Settings.SoundVolume = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Minuten bis zum Ruhebildschirm, 0 heißt nie.</summary>
+    public int ConsoleIdleMinutes
+    {
+        get => _services.Settings.ConsoleIdleMinutes;
+        set
+        {
+            _services.Settings.ConsoleIdleMinutes = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool ConsoleKeepInFront
+    {
+        get => _services.Settings.ConsoleKeepInFront;
+        set
+        {
+            _services.Settings.ConsoleKeepInFront = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool LaunchAnimation
+    {
+        get => _services.Settings.LaunchAnimation;
+        set
+        {
+            _services.Settings.LaunchAnimation = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool ReturnAfterPlaying => _services.Settings.ReturnAfterPlaying;
+
+    /// <summary>Ob die Kopfzeile CPU, GPU und RAM zeigt.</summary>
+    public bool ConsolePerformance
+    {
+        get => _services.Settings.ConsolePerformance;
+        set
+        {
+            _services.Settings.ConsolePerformance = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string ConsoleSortText => ConsoleSort switch
+    {
+        ConsoleSort.Title => "Name",
+        ConsoleSort.Playtime => "Spielzeit",
+        _ => "Zuletzt gespielt",
+    };
+
+    /// <summary>Ob gerade ein Spiel startet, läuft oder beendet wird. Dann bleibt der Konsolenmodus im Hintergrund.</summary>
+    public bool IsAnyGameActive => _tiles.Any(t => t.State != PlayState.Idle);
+
+    /// <summary>Zuletzt gespielte zuerst, wie auf einer Konsole üblich; mit X auch nach Name oder Spielzeit.</summary>
     public ICollectionView ConsoleGames => _consoleView;
 
     private ListCollectionView CreateConsoleView() => new(_tiles)
     {
         Filter = item => IsConsoleGame((GameTileViewModel)item),
-        CustomSort = Comparer<object>.Create((a, b) => CompareRecent((GameTileViewModel)a, (GameTileViewModel)b)),
+        CustomSort = Comparer<object>.Create((a, b) => CompareConsole((GameTileViewModel)a, (GameTileViewModel)b)),
     };
 
     private IEnumerable<GameTileViewModel> ConsoleTiles => ConsoleGames.Cast<GameTileViewModel>();
 
     private bool IsConsoleGame(GameTileViewModel tile) =>
         !tile.IsHidden && tile.UsesController && (!ConsoleFavoritesOnly || tile.IsFavorite);
+
+    private int CompareConsole(GameTileViewModel left, GameTileViewModel right) => ConsoleSort switch
+    {
+        ConsoleSort.Title => CompareTitle(left, right),
+        ConsoleSort.Playtime => left.TotalPlaytime == right.TotalPlaytime
+            ? CompareRecent(left, right)
+            : Nullable.Compare(right.TotalPlaytime, left.TotalPlaytime),
+        _ => CompareRecent(left, right),
+    };
+
+    private static int CompareTitle(GameTileViewModel left, GameTileViewModel right) =>
+        string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase);
 
     private static int CompareRecent(GameTileViewModel left, GameTileViewModel right)
     {
@@ -154,9 +258,157 @@ public sealed partial class MainViewModel
                 return ShowConsoleTab(favorites: button == PadButton.RightShoulder);
             case PadButton.Y when ConsoleSelection is not null:
                 return ActivateConsoleButton(ConsoleFavoriteButton);
+            case PadButton.X:
+                ConsoleSort = (ConsoleSort)(((int)ConsoleSort + 1) % Enum.GetValues<ConsoleSort>().Length);
+                return UiSound.Tab;
+            case PadButton.LeftTrigger or PadButton.RightTrigger:
+                var back = button == PadButton.LeftTrigger;
+                return JumpConsoleSelection(back ? -1 : 1) ? (back ? UiSound.JumpLeft : UiSound.JumpRight) : UiSound.Bump;
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Großer Sprung mit LT/RT: nach Namen sortiert zum vorigen oder nächsten Anfangsbuchstaben,
+    /// sonst um <see cref="ConsolePageSize"/> Spiele.
+    /// </summary>
+    /// <returns>Ob sich die Auswahl geändert hat.</returns>
+    public bool JumpConsoleSelection(int direction)
+    {
+        var tiles = ConsoleTiles.ToList();
+        if (tiles.Count == 0)
+        {
+            return false;
+        }
+
+        var index = Math.Max(0, ConsoleSelection is { } selected ? tiles.IndexOf(selected) : 0);
+        int target;
+        if (ConsoleSort == ConsoleSort.Title)
+        {
+            var initials = tiles.Select(t => InitialOf(t.Title)).ToList();
+            target = direction > 0 ? NextGroup(initials, index) : PreviousGroup(initials, index);
+        }
+        else
+        {
+            target = Math.Clamp(index + (direction * ConsolePageSize), 0, tiles.Count - 1);
+        }
+
+        if (target == index && ConsoleSelection is not null)
+        {
+            return false;
+        }
+
+        ConsoleSelection = tiles[target];
+        if (ConsoleSort == ConsoleSort.Title)
+        {
+            ConsoleJumped?.Invoke(this, InitialOf(tiles[target].Title));
+        }
+
+        return true;
+
+        static int NextGroup(List<string> initials, int index)
+        {
+            var next = initials.FindIndex(index, i => i != initials[index]);
+            return next < 0 ? index : next;
+        }
+
+        static int PreviousGroup(List<string> initials, int index)
+        {
+            var start = GroupStart(initials, index);
+            return start == 0 ? 0 : GroupStart(initials, start - 1);
+        }
+
+        static int GroupStart(List<string> initials, int index)
+        {
+            while (index > 0 && initials[index - 1] == initials[index])
+            {
+                index--;
+            }
+
+            return index;
+        }
+    }
+
+    /// <summary>Anfangsbuchstabe für die Sprünge: Umlaute zählen zum Grundbuchstaben, Ziffern und Zeichen zu "#".</summary>
+    public static string InitialOf(string title)
+    {
+        var first = title.Normalize(NormalizationForm.FormD).FirstOrDefault(char.IsLetterOrDigit);
+        return char.IsLetter(first) ? char.ToUpper(first, CultureInfo.CurrentCulture).ToString() : "#";
+    }
+
+    /// <summary>"Überrasch mich": wählt ein anderes Spiel zufällig und öffnet gleich seine Seite.</summary>
+    /// <returns>Ob es ein Spiel zur Auswahl gab.</returns>
+    public bool PickRandomConsoleGame(Random random)
+    {
+        var tiles = ConsoleTiles.ToList();
+        if (tiles.Count == 0)
+        {
+            return false;
+        }
+
+        var others = tiles.Where(t => t != ConsoleSelection).ToList();
+        ConsoleSelection = others.Count == 0 ? tiles[0] : others[random.Next(others.Count)];
+        ConsoleFocusedButton = ConsolePlayButton;
+        ConsoleShowsDetails = true;
+        return true;
+    }
+
+    /// <summary>Fragt vor Energiesparmodus, Neustart oder Herunterfahren nach, auch wegen eines laufenden Spiels.</summary>
+    public void RequestPower(PowerAction action)
+    {
+        var running = _tiles.FirstOrDefault(t => t.State != PlayState.Idle)?.Title;
+        var (title, text, label) = action switch
+        {
+            PowerAction.Sleep => ("Energiesparmodus?", "Der PC schläft ein. Eine Taste oder die Maus weckt ihn wieder.", "Schlafen"),
+            PowerAction.Restart => ("PC neu starten?", "Alle Programme werden geschlossen und der PC startet neu.", "Neu starten"),
+            _ => ("PC herunterfahren?", "Alle Programme werden geschlossen und der PC schaltet sich aus.", "Herunterfahren"),
+        };
+
+        if (running is not null)
+        {
+            text += action == PowerAction.Sleep
+                ? $" {running} läuft noch und pausiert so lange."
+                : $" {running} läuft noch und wird dabei beendet.";
+        }
+
+        OpenDialog(new ConfirmViewModel(title, text, label, () =>
+        {
+            CloseDialog();
+            _services.Desktop.Power(action);
+            return Task.CompletedTask;
+        }));
+    }
+
+    /// <summary>Kurze Meldung oben, z. B. wenn ein Controller verbunden wurde.</summary>
+    public void Notify(string text) => ShowInfo(text);
+
+    /// <summary>Text zum laufenden Spiel für die Kopfzeile, z. B. "Valheim · seit 12 Min.".</summary>
+    public string? NowPlayingText(DateTime utcNow)
+    {
+        if (ConsoleNowPlaying is not { } tile)
+        {
+            return null;
+        }
+
+        if (tile.State == PlayState.Launching || tile.RunningSince is not { } since)
+        {
+            return $"{tile.Title} · wird gestartet";
+        }
+
+        var elapsed = utcNow - since;
+        return elapsed.TotalMinutes < 1 ? $"{tile.Title} · gerade gestartet"
+            : elapsed.TotalHours < 1 ? $"{tile.Title} · seit {(int)elapsed.TotalMinutes} Min."
+            : $"{tile.Title} · seit {(int)elapsed.TotalHours}:{elapsed.Minutes:00} Std.";
+    }
+
+    private void UpdateNowPlaying() =>
+        ConsoleNowPlaying = _tiles.Where(t => t.State != PlayState.Idle).OrderByDescending(t => t.State == PlayState.Running).FirstOrDefault();
+
+    partial void OnConsoleSortChanged(ConsoleSort value)
+    {
+        _services.Settings.ConsoleSort = value;
+        RefreshView();
     }
 
     private UiSound? PressInDetails(PadButton button)

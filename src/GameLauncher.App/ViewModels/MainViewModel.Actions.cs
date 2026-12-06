@@ -37,6 +37,8 @@ public sealed partial class MainViewModel
         tile.State = PlayState.Launching;
         tile.LaunchedAt = DateTime.UtcNow;
         UpdatePollInterval();
+        UpdateNowPlaying();
+        ShowLaunchSplash(tile);
         try
         {
             await _services.Library.ProviderFor(tile.Game).LaunchAsync(tile.Game, new Progress<string>(ShowInfo));
@@ -46,6 +48,8 @@ public sealed partial class MainViewModel
         {
             Log.Error($"Start von {tile.Title} fehlgeschlagen", e);
             tile.State = PlayState.Idle;
+            UpdateNowPlaying();
+            CancelLaunchSplash(tile);
             ShowError(e.Message);
         }
     }
@@ -82,6 +86,29 @@ public sealed partial class MainViewModel
         ShowInfo(hide
             ? $"{tile.Title} ist ausgeblendet. Über das Filtersymbol kannst du es wieder einblenden."
             : $"{tile.Title} ist wieder in der Bibliothek.");
+    }
+
+    public bool CanManage(Game game) => _services.Library.ProviderFor(game).CanManage;
+
+    [RelayCommand]
+    private void ShowStorePage(GameTileViewModel tile) => Manage(tile, ManageAction.StorePage);
+
+    [RelayCommand]
+    private void VerifyGame(GameTileViewModel tile) => Manage(tile, ManageAction.Verify);
+
+    [RelayCommand]
+    private void UninstallGame(GameTileViewModel tile) => Manage(tile, ManageAction.Uninstall);
+
+    private void Manage(GameTileViewModel tile, ManageAction action)
+    {
+        try
+        {
+            _services.Library.ProviderFor(tile.Game).Manage(tile.Game, action);
+        }
+        catch (LaunchException e)
+        {
+            ShowError(e.Message);
+        }
     }
 
     [RelayCommand]

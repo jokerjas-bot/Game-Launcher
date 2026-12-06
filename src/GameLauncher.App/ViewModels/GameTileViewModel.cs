@@ -59,6 +59,9 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     /// <summary>Zeitpunkt des letzten Startbefehls, um einen erfolglosen Start zu erkennen.</summary>
     public DateTime LaunchedAt { get; set; }
 
+    /// <summary>Seit wann das Spiel läuft (UTC), für die Anzeige der laufenden Sitzung.</summary>
+    public DateTime? RunningSince { get; set; }
+
     /// <summary>Zeitpunkt der Aufforderung zum Beenden.</summary>
     public DateTime StoppingSince { get; set; }
 
@@ -87,6 +90,9 @@ public sealed partial class GameTileViewModel(Game game, MainViewModel owner) : 
     public bool IsManual => Game.ProviderId == ManualProvider.ProviderId;
 
     public bool CanOpenInClient => Owner.CanOpenInClient(Game);
+
+    /// <summary>Store-Seite, Dateien prüfen und Deinstallieren, bisher nur bei Steam.</summary>
+    public bool CanManage => Owner.CanManage(Game);
 
     /// <summary>Ob das Spiel im Konsolenmodus erscheint: laut Store mit Controller spielbar oder vom Nutzer freigegeben.</summary>
     public bool UsesController => UserState.UsesController ?? Game.Info.ControllerSupport is not null;

@@ -45,40 +45,105 @@ public partial class ConsoleView : UserControl
     private static readonly Duration DetailsDuration = TimeSpan.FromMilliseconds(340);
 
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+
+    /// <summary>Misst nur, solange die Anzeige sichtbar und das Fenster vorn ist; beim Spielen ruht sie.</summary>
+    private readonly DispatcherTimer _performanceTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+    private SystemMonitor? _monitor;
+    private readonly Random _random = new();
     private UiSounds? _sounds;
     private MainViewModel? _model;
+    private MenuPage _menuPage;
+    private DateTime _lastInput = DateTime.UtcNow;
+    private bool _padConnected;
+    private PadBattery _battery;
 
     public ConsoleView()
     {
         InitializeComponent();
         UpdateClock();
-        _clockTimer.Tick += (_, _) => UpdateClock();
-        Loaded += (_, _) => _clockTimer.Start();
+        _clockTimer.Tick += (_, _) => OnClockTick();
+        _performanceTimer.Tick += (_, _) => UpdatePerformance();
+        Loaded += (_, _) =>
+        {
+            _clockTimer.Start();
+            _performanceTimer.Start();
+            UpdatePerformance();
+            FadeIn();
+        };
         Unloaded += (_, _) =>
         {
             _clockTimer.Stop();
+            _performanceTimer.Stop();
+            _monitor?.Dispose();
+            _monitor = null;
             _sounds?.Dispose();
             _sounds = null;
         };
         DataContextChanged += OnDataContextChanged;
     }
 
+    private enum MenuPage
+    {
+        Main,
+        Settings,
+        Power,
+    }
+
     /// <summary>Der Nutzer will den Launcher schließen; was dann passiert, entscheidet das Fenster.</summary>
     public event EventHandler? CloseRequested;
 
+    /// <summary>"Zum Windows-Desktop": das Fenster soll Platz machen und hinten bleiben.</summary>
+    public event EventHandler? DesktopRequested;
+
+    /// <summary>Der Controller soll vibrieren, passend zur gerade ausgelösten Aktion.</summary>
+    public event EventHandler<Haptic>? RumbleRequested;
+
     public bool IsMenuOpen => MenuLayer.Visibility == Visibility.Visible;
+
+    public bool IsIdle => IdleLayer.Visibility == Visibility.Visible;
 
     public void SetControllerConnected(bool connected)
     {
-        PadText.Text = connected ? "Controller verbunden" : "Kein Controller";
-        PadIcon.Foreground = (Brush)FindResource(connected ? "Text" : "TextMuted");
+        _padConnected = connected;
+        ShowPadStatus();
+    }
+
+    public void SetBattery(PadBattery battery)
+    {
+        _battery = battery;
+        ShowPadStatus();
+    }
+
+    /// <summary>Jede Eingabe zählt, auch eine Mausbewegung. Weckt den Ruhebildschirm, ohne sonst etwas auszulösen.</summary>
+    /// <returns>Ob die Eingabe nur zum Aufwecken diente.</returns>
+    public bool NoteInput()
+    {
+        _lastInput = DateTime.UtcNow;
+        if (!IsIdle)
+        {
+            return false;
+        }
+
+        HideIdle();
+        return true;
     }
 
     /// <summary>Führt aus, was eine Taste in der gerade sichtbaren Ebene bedeutet.</summary>
     public void Handle(PadButton button)
     {
-        if (_model is not { } model)
+        if (NoteInput() || _model is not { } model)
         {
+            return;
+        }
+
+        if (model.HasLaunchSplash)
+        {
+            if (button is PadButton.B or PadButton.A or PadButton.Menu)
+            {
+                Play(UiSound.Close);
+                model.DismissLaunchSplashCommand.Execute(null);
+            }
+
             return;
         }
 
@@ -115,10 +180,27 @@ public partial class ConsoleView : UserControl
         }
     }
 
-    public void OpenMenu()
+    public void OpenMenu() => ShowMenuPage(MenuPage.Main);
+
+    /// <summary>Ton von außen, z. B. wenn ein Controller verbunden wird.</summary>
+    public void PlayFeedback(UiSound sound) => Play(sound);
+
+    private void ShowMenuPage(MenuPage page, int selected = 0)
     {
-        MenuList.ItemsSource = CreateMenu();
-        MenuList.SelectedIndex = 0;
+        _menuPage = page;
+        MenuTitle.Text = page switch
+        {
+            MenuPage.Power => "Ein/Aus",
+            MenuPage.Settings => "Einstellungen",
+            _ => "Menü",
+        };
+        MenuList.ItemsSource = page switch
+        {
+            MenuPage.Power => CreatePowerMenu(),
+            MenuPage.Settings => CreateSettingsMenu(),
+            _ => CreateMenu(),
+        };
+        MenuList.SelectedIndex = Math.Clamp(selected, 0, MenuList.Items.Count - 1);
         MenuLayer.Visibility = Visibility.Visible;
     }
 
@@ -143,6 +225,9 @@ public partial class ConsoleView : UserControl
             Key.Back => PadButton.B,
             Key.Escape => canGoBack ? PadButton.B : PadButton.Menu,
             Key.F => PadButton.Y,
+            Key.S or Key.X => PadButton.X,
+            Key.Home => PadButton.LeftTrigger,
+            Key.End => PadButton.RightTrigger,
             Key.Q or Key.PageUp => PadButton.LeftShoulder,
             Key.E or Key.PageDown => PadButton.RightShoulder,
             _ => null,
@@ -151,6 +236,11 @@ public partial class ConsoleView : UserControl
         if (button is { } pressed)
         {
             Handle(pressed);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F11 && !IsMenuOpen && _model?.HasDialog == false)
+        {
+            _model.ToggleConsoleModeCommand.Execute(null); // wie im Desktop-Modus: F11 wechselt die Ansicht
             e.Handled = true;
         }
     }
@@ -173,13 +263,63 @@ public partial class ConsoleView : UserControl
 
     private List<ConsoleMenuItem> CreateMenu() =>
     [
-        new("Zurück zur Bibliothek", "", CloseMenu),
-        new("Bibliothek neu einlesen", "", () => Run(m => m.RefreshCommand.Execute(null))),
-        _model?.ConsoleSounds == false
-            ? new("Töne einschalten", "", () => Run(m => m.ConsoleSounds = true))
-            : new("Töne ausschalten", "", () => Run(m => m.ConsoleSounds = false)),
-        new("Zum Desktop-Modus", "", () => Run(m => m.ToggleConsoleModeCommand.Execute(null))),
-        new("Launcher schließen", "", () => Run(_ => CloseRequested?.Invoke(this, EventArgs.Empty))),
+        new("Zurück zur Bibliothek", "\uE80F", CloseMenu),
+        new("Überrasch mich", "\uE8B1", () => Run(m => m.PickRandomConsoleGame(_random))),
+        new("Bibliothek neu einlesen", "\uE72C", () => Run(m => m.RefreshCommand.Execute(null))),
+        new("Einstellungen …", "\uE713", () => ShowMenuPage(MenuPage.Settings)),
+        new("Zum Windows-Desktop", "\uE8A7", () => Run(_ => DesktopRequested?.Invoke(this, EventArgs.Empty))),
+        new("Zum Desktop-Modus", "\uE7F4", () => Run(m => m.ToggleConsoleModeCommand.Execute(null))),
+        new("Ein/Aus …", "\uE7E8", () => ShowMenuPage(MenuPage.Power)),
+    ];
+
+    /// <summary>Jeder Eintrag zeigt seinen Wert; A schaltet weiter, das Menü bleibt dabei offen.</summary>
+    private List<ConsoleMenuItem> CreateSettingsMenu()
+    {
+        if (_model is not { } model)
+        {
+            return [];
+        }
+
+        return
+        [
+            new("Zurück", "\uE72B", () => ShowMenuPage(MenuPage.Main, 3)),
+            Toggle(1, "Töne", "\uE767", model.ConsoleSounds, m => m.ConsoleSounds = !m.ConsoleSounds),
+            new($"Lautstärke: {model.SoundVolume} %", "\uE995", () => Change(2, m => m.SoundVolume = Next(VolumeSteps, m.SoundVolume))),
+            Toggle(3, "Vibration", "\uE7FC", model.ConsoleRumble, m => m.ConsoleRumble = !m.ConsoleRumble),
+            Toggle(4, "Leistungsanzeige", "\uE9D9", model.ConsolePerformance, m => m.ConsolePerformance = !m.ConsolePerformance),
+            new(model.ConsoleIdleMinutes == 0 ? "Ruhebildschirm: aus" : $"Ruhebildschirm: nach {model.ConsoleIdleMinutes} Min.", "\uE708",
+                () => Change(5, m => m.ConsoleIdleMinutes = Next(IdleSteps, m.ConsoleIdleMinutes))),
+            Toggle(6, "Im Vordergrund halten", "\uE8A7", model.ConsoleKeepInFront, m => m.ConsoleKeepInFront = !m.ConsoleKeepInFront),
+            Toggle(7, "Startanimation", "\uE768", model.LaunchAnimation, m => m.LaunchAnimation = !m.LaunchAnimation),
+        ];
+
+        ConsoleMenuItem Toggle(int index, string label, string glyph, bool on, Action<MainViewModel> flip) =>
+            new($"{label}: {(on ? "an" : "aus")}", glyph, () => Change(index, flip));
+    }
+
+    private static readonly int[] VolumeSteps = [20, 40, 60, 80, 100];
+
+    private static readonly int[] IdleSteps = [0, 2, 5, 15, 30];
+
+    /// <summary>Nächster Wert der Reihe, nach dem letzten wieder der erste.</summary>
+    private static int Next(int[] steps, int current) => steps.FirstOrDefault(s => s > current, steps[0]);
+
+    private void Change(int index, Action<MainViewModel> change)
+    {
+        if (_model is { } model)
+        {
+            change(model);
+            ShowMenuPage(MenuPage.Settings, index);
+        }
+    }
+
+    private List<ConsoleMenuItem> CreatePowerMenu() =>
+    [
+        new("Zurück", "\uE72B", () => ShowMenuPage(MenuPage.Main, 6)),
+        new("Energiesparmodus", "\uE708", () => Run(m => m.RequestPower(PowerAction.Sleep))),
+        new("Neu starten", "\uE777", () => Run(m => m.RequestPower(PowerAction.Restart))),
+        new("Herunterfahren", "\uE7E8", () => Run(m => m.RequestPower(PowerAction.Shutdown))),
+        new("Launcher schließen", "\uE8BB", () => Run(_ => CloseRequested?.Invoke(this, EventArgs.Empty))),
     ];
 
     private void HandleInMenu(PadButton button)
@@ -194,8 +334,12 @@ public partial class ConsoleView : UserControl
                 Play(next == index ? UiSound.Bump : button == PadButton.Up ? UiSound.MenuUp : UiSound.MenuDown);
                 break;
             case PadButton.A when MenuList.SelectedItem is ConsoleMenuItem item:
-                Play(index == 0 ? UiSound.MenuClose : UiSound.Confirm); // der erste Eintrag schließt nur das Menü
+                Play(index == 0 ? UiSound.MenuClose : UiSound.Confirm); // der erste Eintrag geht nur zurück
                 item.Run();
+                break;
+            case PadButton.B when _menuPage != MenuPage.Main:
+                Play(UiSound.MenuClose);
+                ShowMenuPage(MenuPage.Main, _menuPage == MenuPage.Settings ? 3 : 6);
                 break;
             case PadButton.B or PadButton.Menu or PadButton.View:
                 Play(UiSound.MenuClose);
@@ -213,29 +357,127 @@ public partial class ConsoleView : UserControl
         }
     }
 
-    /// <summary>Die Töne werden erst beim ersten Gebrauch berechnet, nicht schon beim Anlegen der Ansicht.</summary>
+    /// <summary>
+    /// Ton und, bei großen Aktionen, Vibration. Die Töne werden erst beim ersten Gebrauch berechnet,
+    /// nicht schon beim Anlegen der Ansicht.
+    /// </summary>
     private void Play(UiSound sound)
     {
+        if (_model?.ConsoleRumble == true && Haptic.For(sound) is { } haptic)
+        {
+            RumbleRequested?.Invoke(this, haptic);
+        }
+
         if (_model?.ConsoleSounds != true)
         {
             return;
         }
 
         _sounds ??= new UiSounds();
+        _sounds.Volume = _model.SoundVolume / 100.0;
         _sounds.Play(sound);
     }
+
+    private void ShowPadStatus()
+    {
+        PadText.Text = (_padConnected, _battery) switch
+        {
+            (false, _) => "Kein Controller",
+            (_, PadBattery.Wired) => "Controller · Kabel",
+            (_, PadBattery.Full) => "Controller · Akku voll",
+            (_, PadBattery.Medium) => "Controller · Akku halb",
+            (_, PadBattery.Low) => "Controller · Akku schwach",
+            (_, PadBattery.Empty) => "Controller · Akku leer",
+            _ => "Controller verbunden",
+        };
+        var warn = _padConnected && _battery is PadBattery.Low or PadBattery.Empty;
+        PadIcon.Foreground = (Brush)FindResource(warn ? "Danger" : _padConnected ? "Text" : "TextMuted");
+    }
+
+    private void OnClockTick()
+    {
+        UpdateClock();
+        if (!IsIdle && ShouldRest())
+        {
+            ShowIdle();
+        }
+    }
+
+    /// <summary>Nur wenn wirklich niemand davorsitzt: kein Spiel, keine Rückfrage, Fenster vorn und lange keine Eingabe.</summary>
+    private bool ShouldRest() =>
+        _model is { ConsoleIdleMinutes: > 0 and var minutes, HasDialog: false, IsAnyGameActive: false, HasLaunchSplash: false }
+        && DateTime.UtcNow - _lastInput >= TimeSpan.FromMinutes(minutes)
+        && Window.GetWindow(this)?.IsActive == true;
+
+    private void ShowIdle()
+    {
+        CloseMenu();
+        IdleLayer.Visibility = Visibility.Visible;
+        IdleLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(1.2)));
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            // Langsames Heranfahren an das Bild, damit sich nichts in den Bildschirm einbrennt.
+            var drift = new DoubleAnimation(1, 1.12, TimeSpan.FromSeconds(40)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+            IdleZoom.BeginAnimation(ScaleTransform.ScaleXProperty, drift);
+            IdleZoom.BeginAnimation(ScaleTransform.ScaleYProperty, drift);
+        }
+    }
+
+    private void HideIdle()
+    {
+        IdleZoom.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        IdleZoom.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        IdleLayer.BeginAnimation(OpacityProperty, null);
+        IdleLayer.Visibility = Visibility.Collapsed;
+        Play(UiSound.MenuOpen);
+    }
+
+    private void UpdatePerformance()
+    {
+        if (_model is not { ConsolePerformance: true, IsAnyGameActive: false } || Window.GetWindow(this)?.IsActive == false)
+        {
+            return;
+        }
+
+        _monitor ??= new SystemMonitor();
+        PerformanceText.Text = _monitor.Sample().Text;
+    }
+
+    private void FadeIn()
+    {
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(450)));
+        }
+    }
+
+    /// <summary>Großer Buchstabe in der Mitte nach einem Sprung mit LT/RT, wie in der Musikbibliothek eines Telefons.</summary>
+    private void ShowJumpLetter(string letter)
+    {
+        JumpText.Text = letter;
+        var flash = new DoubleAnimationUsingKeyFrames();
+        flash.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(80))));
+        flash.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(520))));
+        flash.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(820))));
+        JumpBadge.BeginAnimation(OpacityProperty, flash);
+    }
+
+    private void OnConsoleJumped(object? sender, string letter) => ShowJumpLetter(letter);
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_model is not null)
         {
             _model.PropertyChanged -= OnModelChanged;
+            _model.ConsoleJumped -= OnConsoleJumped;
         }
 
         _model = DataContext as MainViewModel;
         if (_model is not null)
         {
             _model.PropertyChanged += OnModelChanged;
+            _model.ConsoleJumped += OnConsoleJumped;
+            UpdateClock();
             MoveShelf(animate: false);
             ShowDetails(animate: false);
             ShowButtonFocus();
@@ -255,6 +497,9 @@ public partial class ConsoleView : UserControl
                 break;
             case nameof(MainViewModel.ConsoleFocusedButton):
                 ShowButtonFocus();
+                break;
+            case nameof(MainViewModel.ConsoleNowPlaying):
+                UpdateClock();
                 break;
         }
     }
@@ -339,7 +584,17 @@ public partial class ConsoleView : UserControl
         }
     }
 
-    private void UpdateClock() => Clock.Text = DateTime.Now.ToString("HH:mm");
+    private void UpdateClock()
+    {
+        var now = DateTime.Now;
+        var culture = CultureInfo.GetCultureInfo("de-DE");
+        Clock.Text = IdleClock.Text = now.ToString("HH:mm", culture);
+        DateLabel.Text = now.ToString("ddd, d. MMM", culture);
+        IdleDate.Text = now.ToString("dddd, d. MMMM", culture);
+        var playing = _model?.NowPlayingText(DateTime.UtcNow);
+        NowPlayingText.Text = playing ?? "";
+        NowPlaying.Visibility = playing is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnPlayClick(object sender, MouseButtonEventArgs e) => Click(MainViewModel.ConsolePlayButton);
 
@@ -375,6 +630,8 @@ public partial class ConsoleView : UserControl
             CloseMenu();
         }
     }
+
+    private void OnIdleClick(object sender, MouseButtonEventArgs e) => NoteInput();
 
     private void OnMenuListClick(object sender, MouseButtonEventArgs e)
     {

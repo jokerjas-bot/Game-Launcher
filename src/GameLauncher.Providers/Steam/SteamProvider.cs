@@ -81,6 +81,32 @@ public sealed class SteamProvider : IStoreProvider
         }
     }
 
+    public bool CanManage => true;
+
+    public void Manage(Game game, ManageAction action)
+    {
+        var target = action switch
+        {
+            ManageAction.StorePage => $"https://store.steampowered.com/app/{game.StoreId}",
+            ManageAction.Verify => $"steam://validate/{game.StoreId}",
+            _ => $"steam://uninstall/{game.StoreId}",
+        };
+
+        if (action != ManageAction.StorePage)
+        {
+            _clientStarted = false; // Der Nutzer arbeitet jetzt selbst mit Steam.
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            throw new LaunchException($"Steam konnte nicht geöffnet werden: {e.Message}", e);
+        }
+    }
+
     public bool ClientStartedByLauncher => _clientStarted && (_clientStarted = IsClientProcessAlive());
 
     /// <summary>"-shutdown" ist Steams eigener Befehl zum geordneten Beenden.</summary>

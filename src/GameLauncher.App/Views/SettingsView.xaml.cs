@@ -29,3 +29,23 @@ public partial class SettingsView : UserControl
         }
     }
 }
+
+/// <summary>
+/// Für Umschalter mit mehreren Werten: Ein Knopf ist gewählt, wenn der Wert seinem Parameter entspricht,
+/// z. B. "Minimize" oder "10". Ein Klick setzt den Wert auf den Parameter.
+/// </summary>
+public sealed class ChoiceConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        string.Equals(value?.ToString(), parameter as string, StringComparison.OrdinalIgnoreCase);
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+    {
+        if (value is not true || parameter is not string text)
+        {
+            return System.Windows.Data.Binding.DoNothing;
+        }
+
+        return targetType.IsEnum ? Enum.Parse(targetType, text) : System.Convert.ChangeType(text, targetType, System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

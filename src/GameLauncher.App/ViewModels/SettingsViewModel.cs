@@ -1,6 +1,7 @@
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GameLauncher.App.Services;
 using GameLauncher.Core.Services;
 
 namespace GameLauncher.App.ViewModels;
@@ -48,6 +49,95 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
     {
         get => services.Settings.CheckForUpdates;
         set => services.Settings.CheckForUpdates = value;
+    }
+
+    public bool LaunchAnimation
+    {
+        get => services.Settings.LaunchAnimation;
+        set => services.Settings.LaunchAnimation = value;
+    }
+
+    public LaunchBehavior AfterLaunch
+    {
+        get => services.Settings.AfterLaunch;
+        set => services.Settings.AfterLaunch = value;
+    }
+
+    public bool ReturnAfterPlaying
+    {
+        get => services.Settings.ReturnAfterPlaying;
+        set => services.Settings.ReturnAfterPlaying = value;
+    }
+
+    public bool SessionSummary
+    {
+        get => services.Settings.SessionSummary;
+        set => services.Settings.SessionSummary = value;
+    }
+
+    public bool AutostartConsole
+    {
+        get => services.Settings.AutostartConsole;
+        set => services.Settings.AutostartConsole = value;
+    }
+
+    public bool ConsoleKeepInFront
+    {
+        get => services.Settings.ConsoleKeepInFront;
+        set => services.Settings.ConsoleKeepInFront = value;
+    }
+
+    public bool ConsoleSounds
+    {
+        get => services.Settings.ConsoleSounds;
+        set => services.Settings.ConsoleSounds = value;
+    }
+
+    public int SoundVolume
+    {
+        get => services.Settings.SoundVolume;
+        set => services.Settings.SoundVolume = value;
+    }
+
+    public bool ConsoleRumble
+    {
+        get => services.Settings.ConsoleRumble;
+        set => services.Settings.ConsoleRumble = value;
+    }
+
+    public bool ConsolePerformance
+    {
+        get => services.Settings.ConsolePerformance;
+        set => services.Settings.ConsolePerformance = value;
+    }
+
+    public int ConsoleIdleMinutes
+    {
+        get => services.Settings.ConsoleIdleMinutes;
+        set => services.Settings.ConsoleIdleMinutes = value;
+    }
+
+    public bool GameModePowerPlan
+    {
+        get => services.Settings.GameModePowerPlan;
+        set => services.Settings.GameModePowerPlan = value;
+    }
+
+    public bool GameModePriority
+    {
+        get => services.Settings.GameModePriority;
+        set => services.Settings.GameModePriority = value;
+    }
+
+    /// <summary>Kommagetrennte Programmnamen, z. B. "OneDrive, Teams, Spotify".</summary>
+    public string GameModeCloseApps
+    {
+        get => string.Join(", ", services.Settings.GameModeCloseApps);
+        set
+        {
+            services.Settings.GameModeCloseApps = value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            OnPropertyChanged();
+        }
     }
 
     public bool FindMissingCovers
@@ -124,4 +214,28 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
 
     [RelayCommand]
     private void OpenDataFolder() => services.Desktop.OpenFolder(AppPaths.Root);
+
+    [ObservableProperty]
+    private string? _backupStatus;
+
+    /// <summary>Kopiert die Datenbank in eine Datei nach Wahl; zum Wiederherstellen ersetzt man library.db im Datenordner.</summary>
+    [RelayCommand]
+    private void Backup()
+    {
+        var name = $"GameLauncher-Sicherung-{DateTime.Now:yyyy-MM-dd}.db";
+        if (services.Desktop.PickSaveFile("Sicherung speichern", name, "Sicherung (*.db)|*.db") is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            services.Database.BackupTo(path);
+            BackupStatus = $"Gesichert in {System.IO.Path.GetFileName(path)}.";
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            BackupStatus = $"Sicherung fehlgeschlagen: {e.Message}";
+        }
+    }
 }

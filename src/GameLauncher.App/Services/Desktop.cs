@@ -13,6 +13,9 @@ public interface IDesktop
 
     string? PickImage();
 
+    /// <summary>Fragt nach einem Speicherort, z. B. für eine Sicherung.</summary>
+    string? PickSaveFile(string title, string fileName, string filter);
+
     void OpenFolder(string path);
 
     void OpenWebsite(string address);
@@ -31,6 +34,37 @@ public interface IDesktop
 
     /// <summary>Ob der Launcher mit Windows startet.</summary>
     bool StartsWithWindows { get; set; }
+
+    /// <summary>Energiesparmodus, Neustart oder Herunterfahren des PCs.</summary>
+    void Power(PowerAction action);
+
+    /// <summary>Kennung des aktiven Energieplans, oder null, wenn Windows sie nicht nennt.</summary>
+    string? GetPowerScheme();
+
+    /// <summary>Schaltet den Energieplan um. Liefert false, wenn es ihn nicht gibt.</summary>
+    bool SetPowerScheme(string scheme);
+
+    /// <summary>Gibt den Prozessen eines Spiels Vorrang vor anderen Programmen.</summary>
+    void Prioritize(IReadOnlyCollection<int> processIds);
+
+    /// <summary>Während des Spielens tritt der Launcher selbst zurück: niedrige Priorität, wenig Arbeitsspeicher.</summary>
+    void SetLauncherBackground(bool background);
+
+    /// <summary>Laufende Programme mit diesen Namen (ohne ".exe"), samt Pfad zum späteren Neustart.</summary>
+    IReadOnlyList<RunningApp> FindApps(IReadOnlyCollection<string> names);
+
+    /// <summary>Startet ein Programm, z. B. eines, das für ein Spiel geschlossen wurde.</summary>
+    void StartApp(string path);
+}
+
+/// <summary>Ein laufendes Programm.</summary>
+public sealed record RunningApp(int Id, string Name, string Path);
+
+public enum PowerAction
+{
+    Sleep,
+    Restart,
+    Shutdown,
 }
 
 public sealed class Desktop : IDesktop
@@ -49,6 +83,12 @@ public sealed class Desktop : IDesktop
     public string? PickExecutable() => Pick("Spiel auswählen", "Programme (*.exe)|*.exe");
 
     public string? PickImage() => Pick("Cover auswählen", "Bilder (*.jpg, *.png, *.webp, *.bmp)|*.jpg;*.jpeg;*.png;*.webp;*.bmp");
+
+    public string? PickSaveFile(string title, string fileName, string filter)
+    {
+        var dialog = new SaveFileDialog { Title = title, FileName = fileName, Filter = filter, OverwritePrompt = true };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
 
     public void OpenFolder(string path)
     {
@@ -101,6 +141,54 @@ public sealed class Desktop : IDesktop
             throw new UpdateException($"Der Installer ließ sich nicht starten: {e.Message}", e);
         }
     }
+
+    public void Power(PowerAction action)
+    {
+        if (action == PowerAction.Sleep)
+        {
+            // Schlafen statt Ruhezustand; Programme dürfen nicht widersprechen, Aufwecken per Timer bleibt erlaubt.
+            if (!SetSuspendState(false, false, false))
+            {
+                Log.Info($"Energiesparmodus abgelehnt (Fehler {System.Runtime.InteropServices.Marshal.GetLastWin32Error()})");
+            }
+
+            return;
+        }
+
+        // Ohne /f: Programme mit ungespeicherten Daten dürfen noch nachfragen.
+        var arguments = action == PowerAction.Restart ? "/r /t 0" : "/s /t 0";
+        try
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })?.Dispose();
+        }
+        catch (Win32Exception e)
+        {
+            Log.Error("PC ließ sich nicht herunterfahren", e);
+        }
+    }
+
+    public string? GetPowerScheme() => SystemTuning.GetPowerScheme();
+
+    public bool SetPowerScheme(string scheme) => SystemTuning.SetPowerScheme(scheme);
+
+    public void Prioritize(IReadOnlyCollection<int> processIds) => SystemTuning.Prioritize(processIds);
+
+    public void SetLauncherBackground(bool background) => SystemTuning.SetLauncherBackground(background);
+
+    public IReadOnlyList<RunningApp> FindApps(IReadOnlyCollection<string> names) => SystemTuning.FindApps(names);
+
+    public void StartApp(string path) => Open(path);
+
+    [System.Runtime.InteropServices.DllImport("powrprof.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)]
+    private static extern bool SetSuspendState(
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)] bool hibernate,
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)] bool force,
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)] bool disableWakeEvent);
 
     private static string? Pick(string title, string filter)
     {

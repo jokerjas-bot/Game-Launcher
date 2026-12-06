@@ -31,6 +31,7 @@
 
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+        <KeyBinding Key="F11" Command="{Binding ToggleConsoleModeCommand}" />
     </Window.InputBindings>
 
     <Grid x:Name="Root" ButtonBase.Click="OnMenuButtonClick">
@@ -375,5 +376,6 @@
                            AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
         </Border>
+        <!-- Startanimation, während ein Spiel startet -->
     </Grid>
 </Window>
