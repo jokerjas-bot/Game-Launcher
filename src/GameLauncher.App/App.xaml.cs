@@ -29,6 +29,7 @@ public partial class App : Application
     private TrayIcon? _tray;
     private Window? _window;
     private LaunchSplashWindow? _splash;
+    private FirewallPromptCloser? _firewallPrompts;
     private bool _isExiting;
 
     /// <summary>Die Bibliothek ist wegen eines Spielstarts verschwunden und kommt danach wieder.</summary>
@@ -61,6 +62,8 @@ public partial class App : Application
         _viewModel.GameEnded += (_, _) => OnGameEnded();
         _viewModel.ReturnToLibrary += (_, _) => OnReturnToLibrary();
         _splash = new LaunchSplashWindow(_viewModel, () => _window);
+        _firewallPrompts = new FirewallPromptCloser(() => _settings!.CancelFirewallPrompts && _viewModel.IsAnyGameActive);
+        _firewallPrompts.Start();
 
         // Spiele mit eigener Auflösung schalten den Bildschirm um; danach zeichnet WPF nicht immer von selbst neu.
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(LaunchSplashWindow.RedrawAll);

@@ -136,12 +136,13 @@ public partial class ConsoleView : UserControl
             return;
         }
 
+        // Solange ein Spiel läuft, gibt es nur den Startbildschirm: B bricht ab oder beendet das Spiel, sonst nichts.
         if (model.HasLaunchSplash)
         {
-            if (button is PadButton.B or PadButton.A or PadButton.Menu)
+            if (button is PadButton.B)
             {
                 Play(UiSound.Close);
-                model.DismissLaunchSplashCommand.Execute(null);
+                model.SplashBackCommand.Execute(null);
             }
 
             return;
@@ -291,6 +292,7 @@ public partial class ConsoleView : UserControl
                 () => Change(5, m => m.ConsoleIdleMinutes = Next(IdleSteps, m.ConsoleIdleMinutes))),
             Toggle(6, "Im Vordergrund halten", "\uE8A7", model.ConsoleKeepInFront, m => m.ConsoleKeepInFront = !m.ConsoleKeepInFront),
             Toggle(7, "Startanimation", "\uE768", model.LaunchAnimation, m => m.LaunchAnimation = !m.LaunchAnimation),
+            Toggle(8, "Firewall-Abfragen abbrechen", "\uE83D", model.CancelFirewallPrompts, m => m.CancelFirewallPrompts = !m.CancelFirewallPrompts),
         ];
 
         ConsoleMenuItem Toggle(int index, string label, string glyph, bool on, Action<MainViewModel> flip) =>

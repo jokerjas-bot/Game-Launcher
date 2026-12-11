@@ -76,6 +76,8 @@
                           Tag="Holt Bibliothek oder Konsolenmodus wieder nach vorn, sobald das Spiel beendet ist." />
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SessionSummary}" Content="Spielzeit nach dem Spielen anzeigen"
                           Tag="Zum Beispiel „Valheim beendet · 1 Std. 20 Min. gespielt“." />
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CancelFirewallPrompts}" Content="Firewall-Abfragen von Spielen abbrechen"
+                          Tag="Fragt ein Spiel nach dem Admin-PIN, antwortet der Launcher mit „Nein“. Eingehende Verbindungen bleiben in öffentlichen Netzen gesperrt, online spielen geht weiter." />
 
                 <TextBlock Style="{StaticResource Section}" Text="Konsolenmodus" />
                 <CheckBox Style="{StaticResource Switch}" Margin="0,10,0,0" IsChecked="{Binding AutostartConsole}"

@@ -37,6 +37,10 @@ public sealed class LaunchSplashWindow : Window
     private IntPtr _gameProcess;
     private int _gameProcessId;
     private TimeSpan? _windowGoneSince;
+    private int _raises;
+
+    /// <summary>Höchstens so oft schiebt sich die Animation über ein Startfenster, das sich selbst nach oben holt.</summary>
+    private const int MaxRaises = 20;
 
     /// <summary>So lange muss das Spielfenster fehlen, bevor das Spiel als geschlossen gilt.</summary>
     private static readonly TimeSpan WindowGoneTime = TimeSpan.FromSeconds(1.5);
@@ -62,9 +66,10 @@ public sealed class LaunchSplashWindow : Window
         _timer.Tick += (_, _) => Check();
         _gamepad.Pressed += (_, button) =>
         {
-            if (button is PadButton.B)
+            // Ist der Konsolenmodus vorn, liest er den Controller selbst; sonst käme jeder Druck doppelt an.
+            if (button is PadButton.B && _host() is not { IsActive: true })
             {
-                _viewModel.DismissLaunchSplashCommand.Execute(null);
+                _viewModel.SplashBackCommand.Execute(null);
             }
         };
         viewModel.PropertyChanged += OnModelChanged;
@@ -102,9 +107,11 @@ public sealed class LaunchSplashWindow : Window
 
     private void Open()
     {
+        Log.Info($"Startanimation für {_viewModel.LaunchSplash?.Title}");
         _policy = new SplashPolicy();
         _placement = null;
         _placedBehind = IntPtr.Zero;
+        _raises = 0;
         ReleaseGameProcess();
         _clock.Restart();
         _earlier.Clear();
@@ -181,6 +188,7 @@ public sealed class LaunchSplashWindow : Window
             var after = placement switch
             {
                 SplashPlacement.Cover => TopMost,
+                SplashPlacement.Front => IntPtr.Zero, // oben unter den normalen Fenstern, über dem Konsolenmodus
                 SplashPlacement.BehindGame when gameWindow != IntPtr.Zero => gameWindow,
                 _ => Bottom,
             };
@@ -211,14 +219,21 @@ public sealed class LaunchSplashWindow : Window
 
     /// <summary>
     /// Ob sich ein Startfenster über die Animation geschoben hat, z. B. das Easy-Anti-Cheat-Fenster, das selbst
-    /// "immer oben" ist. Fenster, die schon vor dem Start da waren, und große Fenster, die das Spiel sein können, zählen nicht.
+    /// "immer oben" ist. Das zählt nur für Anti-Cheat und Starter von Steam oder aus dem Spielordner. Fremde Fenster mit
+    /// "immer oben", etwa ein Bildschirmzeit-Balken, bleiben unangetastet, sonst flackern beide im Wechsel. Weil sich
+    /// manche Startfenster ständig selbst nach oben holen, hört die Animation nach einigen Versuchen damit auf.
     /// </summary>
     private bool IsCoveredByLauncherWindow(IntPtr handle)
     {
+        if (_raises >= MaxRaises)
+        {
+            return false;
+        }
+
         var steps = 0;
         for (var window = GetWindow(handle, PreviousWindow); window != IntPtr.Zero && steps++ < 64; window = GetWindow(window, PreviousWindow))
         {
-            if (!IsWindowVisible(window) || IsIconic(window) || ScreenShare(window) <= 0)
+            if (_earlier.Contains(window) || !IsWindowVisible(window) || IsIconic(window) || ScreenShare(window) <= 0)
             {
                 continue;
             }
@@ -229,14 +244,55 @@ public sealed class LaunchSplashWindow : Window
                 continue;
             }
 
-            var helper = NameOf(processId) is { Length: > 0 } name && SplashPolicy.IsHelper(name);
-            if (helper || (!_earlier.Contains(window) && ScreenShare(window) < SplashPolicy.GameShare))
+            var name = NameOf(processId);
+            var starter = name is { Length: > 0 } && SplashPolicy.IsHelper(name)
+                || (ScreenShare(window) < SplashPolicy.GameShare && IsInGameFolder(processId));
+            if (starter)
             {
+                _raises++;
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Ob das Programm im Ordner des startenden Spiels liegt. Geschützte Programme verraten ihren Pfad nicht.</summary>
+    private bool IsInGameFolder(uint processId, bool unknownCounts = false)
+    {
+        if (_viewModel.LaunchSplash?.Game is not { } game || string.IsNullOrEmpty(game.InstallDirectory))
+        {
+            return unknownCounts;
+        }
+
+        if (ProcessPath(processId) is not { } path)
+        {
+            return unknownCounts;
+        }
+
+        var folder = System.IO.Path.TrimEndingDirectorySeparator(game.InstallDirectory) + System.IO.Path.DirectorySeparatorChar;
+        return path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+            || game.ProcessNames.Contains(System.IO.Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string? ProcessPath(uint processId)
+    {
+        var process = OpenProcess(QueryLimitedInformation, false, processId);
+        if (process == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new char[1024];
+            var length = (uint)buffer.Length;
+            return QueryFullProcessImageName(process, 0, buffer, ref length) ? new string(buffer, 0, (int)length) : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
     }
 
     private void Redraw() => RedrawAll();
@@ -367,8 +423,10 @@ public sealed class LaunchSplashWindow : Window
             return new SplashObservation(window, (int)processId, null, 0, own, window == Handle);
         }
 
-        // Geschützte Spiele verraten ihren Namen nicht; dann entscheidet die Größe.
-        return new SplashObservation(window, (int)processId, NameOf(processId) ?? "", ScreenShare(window), own, window == Handle);
+        // Geschützte Spiele verraten Namen und Pfad nicht; dann entscheidet die Größe.
+        var share = ScreenShare(window);
+        var gameProcess = share < SplashPolicy.GameShare || own || IsInGameFolder(processId, unknownCounts: true);
+        return new SplashObservation(window, (int)processId, NameOf(processId) ?? "", share, own, window == Handle, gameProcess);
     }
 
     private static string? NameOf(uint processId)
@@ -411,6 +469,7 @@ public sealed class LaunchSplashWindow : Window
     private const int ExStyle = -20;
     private const uint PreviousWindow = 3;
     private const uint Synchronize = 0x00100000;
+    private const uint QueryLimitedInformation = 0x1000;
     private const int NoActivate = 0x08000000;
     private const int ToolWindow = 0x80;
     private const uint NoSize = 0x1;
@@ -475,6 +534,10 @@ public sealed class LaunchSplashWindow : Window
 
     [DllImport("kernel32.dll")]
     private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, [Out] char[] path, ref uint length);
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

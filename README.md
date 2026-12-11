@@ -9,7 +9,7 @@ Ein Launcher für Windows, der alle installierten Spiele aus Steam, Epic Games u
 - **Konsolenmodus:** Vollbild wie auf einer Konsole, ganz mit dem Controller bedienbar. Er zeigt nur Spiele, die sich mit Controller spielen lassen.
 - **Spielseite:** Startknopf, Spielzeit, letzte Sitzungen und Angaben wie Genre, Bewertung und Größe.
 - **Schnell finden:** Suche, Favoriten, Filter und Sortierung nach Name oder „zuletzt gespielt“.
-- **Startanimation:** Beim Spielstart füllen Bild und Cover des Spiels den Bildschirm, mit Lichtringen und Ladeband. Sie verdeckt dabei auch „Spiel wird gestartet“ von Steam und Anti-Cheat-Fenster, bis das echte Spielfenster da ist, und bleibt dann bis zum Spielende dahinter. Beim Beenden blendet eine Schließanimation zurück zur Bibliothek über. Overlays, die schon vor dem Start offen waren, bleiben unangetastet. B oder ein Klick blendet sie aus; ohne großes Spielfenster gibt sie nach 40 Sekunden den Platz oben frei, z. B. für eine Frage von Steam.
+- **Startanimation (Konsolenmodus):** Beim Spielstart füllen Bild und Cover des Spiels den Bildschirm, mit Lichtringen und Ladeband. Sie verdeckt dabei auch „Spiel wird gestartet“ von Steam und Anti-Cheat-Fenster, bis das echte Spielfenster da ist, und bleibt dann bis zum Spielende dahinter. Beim Beenden blendet eine Schließanimation zurück zur Bibliothek über. Overlays, die schon vor dem Start offen waren, bleiben unangetastet. Solange ein Spiel läuft, zeigt der Konsolenmodus nur diesen Startbildschirm, damit kein zweites Spiel startet; zweimal B bricht den Start ab oder beendet das Spiel; ohne großes Spielfenster gibt sie nach 40 Sekunden den Platz oben frei, z. B. für eine Frage von Steam.
 - **Spielmodus:** Solange ein Spiel läuft, tritt der Launcher zurück und räumt auf: niedrige eigene Priorität, weniger Arbeitsspeicher, keine Update-Suche. Auf Wunsch kommen Energieplan „Höchstleistung“, Vorrang für das Spiel und das Beenden von Programmen aus einer Liste dazu. Danach ist alles wie vorher, und die Programme starten wieder.
 - **Leistungsanzeige:** Im Konsolenmodus stehen CPU, GPU und RAM oben in der Kopfzeile.
 - **Steam-Spiele verwalten:** Store-Seite öffnen, Spieldateien prüfen und deinstallieren, direkt per Rechtsklick.
@@ -86,7 +86,7 @@ Unter Einstellungen (im Konsolenmodus unter Menü → Einstellungen):
 
 | Bereich | Einstellung |
 | --- | --- |
-| Spielstart | Startanimation, Bibliothek beim Spielen offen lassen, minimieren oder in den Infobereich, nach dem Spielen zurück zum Launcher, Spielzeit-Bilanz |
+| Spielstart | Startanimation, Bibliothek beim Spielen offen lassen, minimieren oder in den Infobereich, nach dem Spielen zurück zum Launcher, Spielzeit-Bilanz, Firewall-Abfragen von Spielen abbrechen |
 | Konsolenmodus | Mit Windows direkt im Konsolenmodus starten, im Vordergrund halten, Töne und Lautstärke, Vibration, Leistungsanzeige, Ruhebildschirm nach 2 bis 30 Minuten oder aus |
 | Spielmodus | Energieplan „Höchstleistung“, Vorrang fürs Spiel, Programme zum Beenden |
 | Über | Sicherung erstellen: Favoriten, Spielzeit, eigene Spiele und Einstellungen in eine Datei. Zum Wiederherstellen ersetzt du `library.db` im Datenordner, während der Launcher beendet ist. |

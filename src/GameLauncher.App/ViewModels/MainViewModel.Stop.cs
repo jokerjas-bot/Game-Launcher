@@ -63,6 +63,11 @@ public sealed partial class MainViewModel
     private void OfferForcedStop(GameTileViewModel tile, string reason)
     {
         tile.State = PlayState.Running;
+        if (OfferForcedStopOnSplash(tile))
+        {
+            return;
+        }
+
         if (!_isWindowVisible || Dialog is not (null or GameDetailsViewModel))
         {
             ShowError($"{tile.Title} läuft noch. {reason}");

@@ -97,7 +97,7 @@
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="19"
                                    FontWeight="Bold" Foreground="#0C0F12" Text="B" />
                     </Border>
-                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="21" Text="Ausblenden oder klicken" />
+                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="21" Text="{Binding SplashBackLabel}" />
                 </StackPanel>
             </Grid>
         </Viewbox>

@@ -75,6 +75,12 @@ public sealed partial class SettingsViewModel(LauncherServices services, Func<Ta
         set => services.Settings.SessionSummary = value;
     }
 
+    public bool CancelFirewallPrompts
+    {
+        get => services.Settings.CancelFirewallPrompts;
+        set => services.Settings.CancelFirewallPrompts = value;
+    }
+
     public bool AutostartConsole
     {
         get => services.Settings.AutostartConsole;

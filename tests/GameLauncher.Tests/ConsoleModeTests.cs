@@ -657,6 +657,57 @@ public sealed class ConsoleModeTests : IDisposable
     });
 
     [Fact]
+    public void WaehrendEinSpielLaeuftGibtEsNurDenStartbildschirm() => OnUiThread(async model =>
+    {
+        await StartConsole(model);
+        var valheim = Tile(model, "Valheim");
+        await model.PlayCommand.ExecuteAsync(valheim);
+        _steam.Running.Add("Valheim");
+        await model.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Spiel beenden", model.SplashBackLabel);
+
+        // Kein zweites Spiel gleichzeitig.
+        await model.PlayCommand.ExecuteAsync(Tile(model, "Descenders"));
+        Assert.Equal(["Valheim"], _steam.Launched);
+        Assert.Equal("Es läuft schon ein Spiel. Beende es zuerst.", model.Message);
+
+        // Einmal B fragt nach, das zweite B beendet das Spiel.
+        await model.SplashBackCommand.ExecuteAsync(null);
+        Assert.True(model.SplashStopArmed);
+        Assert.Equal("Nochmal B: Spiel beenden", model.LaunchSplashText);
+        Assert.Equal(PlayState.Running, valheim.State);
+
+        await model.SplashBackCommand.ExecuteAsync(null); // dieselbe Taste über zwei Wege zählt nur einmal
+        Assert.Equal(PlayState.Running, valheim.State);
+
+        // Das Test-Spiel hat keinen Prozess; der Versuch zu beenden zeigt sich an der Meldung.
+        await Task.Delay(400);
+        await model.SplashBackCommand.ExecuteAsync(null);
+        Assert.False(model.SplashStopArmed);
+        Assert.Contains("lässt sich von hier aus nicht beenden", model.Message);
+        Assert.True(model.HasLaunchSplash);
+    });
+
+    [Fact]
+    public void ZweimalBBrichtDenStartAb() => OnUiThread(async model =>
+    {
+        await StartConsole(model);
+        var valheim = Tile(model, "Valheim");
+        await model.PlayCommand.ExecuteAsync(valheim);
+        Assert.Equal("Start abbrechen", model.SplashBackLabel);
+
+        await model.SplashBackCommand.ExecuteAsync(null);
+        await Task.Delay(400);
+        await model.SplashBackCommand.ExecuteAsync(null);
+        Assert.False(model.HasLaunchSplash);
+        Assert.Equal(PlayState.Idle, valheim.State);
+
+        // Danach lässt sich wieder ein Spiel starten.
+        await model.PlayCommand.ExecuteAsync(Tile(model, "Descenders"));
+        Assert.Equal(["Valheim", "Descenders"], _steam.Launched);
+    });
+
+    [Fact]
     public void StartanimationLaesstSichAusblendenUndAbschalten() => OnUiThread(async model =>
     {
         await StartConsole(model);
@@ -667,6 +718,12 @@ public sealed class ConsoleModeTests : IDisposable
 
         model.LaunchAnimation = false;
         await model.PlayCommand.ExecuteAsync(Tile(model, "Descenders"));
+        Assert.False(model.HasLaunchSplash);
+
+        // Am Desktop übernimmt der Launcher beim Spielstart nicht den Bildschirm.
+        model.LaunchAnimation = true;
+        model.IsConsoleMode = false;
+        await model.PlayCommand.ExecuteAsync(Tile(model, "Valheim"));
         Assert.False(model.HasLaunchSplash);
     });
 
@@ -805,6 +862,21 @@ public sealed class ControllerStateDatabaseTests : DatabaseTest
     }
 }
 
+public class FirewallPromptTests
+{
+    [Fact]
+    public void ErkenntNurDieAbfrageDerWindowsFirewall()
+    {
+        string[] german = ["Die Windows Defender Firewall hat einige Features dieser App blockiert.", "Zugriff zulassen", "Abbrechen"];
+        Assert.True(FirewallPromptCloser.IsFirewallPrompt("#32770", "Windows-Sicherheitswarnung", german));
+        Assert.True(FirewallPromptCloser.IsFirewallPrompt("#32770", "Windows Security Alert", ["Windows Defender Firewall has blocked some features of this app"]));
+
+        Assert.False(FirewallPromptCloser.IsFirewallPrompt("#32770", "Windows-Sicherheitswarnung", ["Etwas ganz anderes"]));
+        Assert.False(FirewallPromptCloser.IsFirewallPrompt("#32770", "Speichern unter", german));
+        Assert.False(FirewallPromptCloser.IsFirewallPrompt("Chrome_WidgetWin_1", "Windows-Sicherheitswarnung", german));
+    }
+}
+
 public class SplashPolicyTests
 {
     private static readonly IntPtr SteamDialog = new(10);
@@ -851,6 +923,26 @@ public class SplashPolicyTests
     }
 
     [Fact]
+    public void ProgrammeAusserhalbDesSpielordnersSindNieDasSpiel()
+    {
+        // THE FINALS: Discord schob sich groß nach vorn und wurde für das Spiel gehalten.
+        var policy = new SplashPolicy();
+        var discord = new SplashObservation(Browser, 500, "Discord", 1, IsGameProcess: false);
+        policy.Decide(At(0), discord, gameRunning: true);
+        Assert.Equal(SplashPlacement.Cover, policy.Decide(At(2), discord, gameRunning: true));
+        Assert.Null(policy.GameProcessId);
+
+        // NFS Heat: Der EA-Starter ist nicht das Spiel, und die EA-App bleibt sichtbar, falls sie etwas will.
+        var eaStarter = new SplashObservation(new IntPtr(30), 600, "EASteamLauncher", 1);
+        policy.Decide(At(3), eaStarter, gameRunning: true);
+        Assert.Equal(SplashPlacement.Cover, policy.Decide(At(5), eaStarter, gameRunning: true));
+        var eaApp = new SplashObservation(new IntPtr(31), 700, "EADesktop", 0.6);
+        Assert.Equal(SplashPlacement.Bottom, policy.Decide(At(6), eaApp, gameRunning: true));
+        Assert.Equal(SplashPlacement.Cover, policy.Decide(At(7), Steam, gameRunning: true));
+        Assert.Null(policy.GameProcessId);
+    }
+
+    [Fact]
     public void OhneLaufendesSpielZaehltKeinFremdesFenster()
     {
         var policy = new SplashPolicy();
@@ -883,7 +975,8 @@ public class SplashPolicyTests
 
         Assert.Equal(SplashPlacement.BehindGame, policy.Decide(At(2), default, gameRunning: true));
         Assert.Equal(SplashPlacement.Hidden, policy.Decide(At(3), new SplashObservation(Browser, 400, "firefox", 1), gameRunning: true));
-        Assert.Equal(SplashPlacement.Hidden, policy.Decide(At(4), new SplashObservation(new IntPtr(20), Environment.ProcessId, "GameLauncher", 1, IsOwnProcess: true), gameRunning: true));
+        // Zurück zum Konsolenmodus: Der Startbildschirm liegt darüber, eine zweite Bibliothek gibt es nicht.
+        Assert.Equal(SplashPlacement.Front, policy.Decide(At(4), new SplashObservation(new IntPtr(20), Environment.ProcessId, "GameLauncher", 1, IsOwnProcess: true), gameRunning: true));
 
         // Neues Fenster desselben Spiels, z. B. nach dem Wechsel in den Vollbildmodus.
         var fullscreen = new SplashObservation(new IntPtr(21), 300, "Valheim", 1);

@@ -45,15 +45,14 @@ public partial class LaunchSplash : UserControl
                 _model.PropertyChanged += OnModelChanged;
             }
         };
-        MouseLeftButtonUp += (_, _) => _model?.DismissLaunchSplashCommand.Execute(null);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Key is Key.Escape or Key.Back or Key.Enter or Key.Space)
+        if (e.Key is Key.Escape or Key.Back)
         {
-            _model?.DismissLaunchSplashCommand.Execute(null);
+            _model?.SplashBackCommand.Execute(null);
             e.Handled = true;
         }
     }

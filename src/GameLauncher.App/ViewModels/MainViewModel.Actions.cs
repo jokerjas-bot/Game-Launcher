@@ -34,6 +34,13 @@ public sealed partial class MainViewModel
             return;
         }
 
+        // Wie auf einer Konsole läuft immer nur ein Spiel.
+        if (IsConsoleMode && tile.Game.Kind == EntryKind.Game && IsOtherGameActive(tile))
+        {
+            ShowInfo("Es läuft schon ein Spiel. Beende es zuerst.");
+            return;
+        }
+
         tile.State = PlayState.Launching;
         tile.LaunchedAt = DateTime.UtcNow;
         UpdatePollInterval();

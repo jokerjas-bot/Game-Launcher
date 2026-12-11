@@ -14,6 +14,12 @@ public enum SplashPlacement
 
     /// <summary>Unsichtbar, solange der Nutzer etwas anderes macht.</summary>
     Hidden,
+
+    /// <summary>
+    /// Über dem Konsolenmodus, aber nicht "immer oben": Wer während des Spiels zum Launcher wechselt, landet auf dem
+    /// Startbildschirm und kann kein zweites Spiel starten.
+    /// </summary>
+    Front,
 }
 
 /// <summary>Das vordere Fenster, wie es die Startanimation sieht.</summary>
@@ -23,13 +29,18 @@ public enum SplashPlacement
 /// <param name="ScreenShare">Anteil des Bildschirms, den das Fenster bedeckt, von 0 bis 1.</param>
 /// <param name="IsOwnProcess">Ein Fenster des Launchers.</param>
 /// <param name="IsSplash">Das Fenster der Startanimation selbst.</param>
+/// <param name="IsGameProcess">
+/// Das Programm liegt im Ordner des Spiels oder verrät seinen Pfad nicht. Discord oder ein Browser sind nie das Spiel,
+/// auch wenn sie sich während des Starts groß nach vorn schieben.
+/// </param>
 public readonly record struct SplashObservation(
     IntPtr Window,
     int ProcessId,
     string? ProcessName,
     double ScreenShare,
     bool IsOwnProcess = false,
-    bool IsSplash = false);
+    bool IsSplash = false,
+    bool IsGameProcess = true);
 
 /// <summary>
 /// Entscheidet, wo die Startanimation liegt. Während des Starts deckt sie alles ab, was Store-Clients und
@@ -59,10 +70,22 @@ public sealed class SplashPolicy
         "EpicGamesLauncher", "EpicWebHelper", "EOSOverlayRenderer-Win64-Shipping",
         "RiotClientServices", "RiotClientUx", "RiotClientUxRender", "Riot Client",
         "Battle.net", "Agent", "EADesktop", "EABackgroundService", "Origin", "OriginWebHelperService",
-        "upc", "UbisoftConnect", "UplayWebCore", "GalaxyClient", "GalaxyClient Helper",
+        "EASteamLauncher", "EALaunchHelper", "EAConnect_microsoft", "Link2EA", "EALink", "EACefSubProcess",
+        "EAAntiCheat.GameServiceLauncher", "EAAntiCheat.GameService", "EAAntiCheat.Installer",
+        "upc", "UbisoftConnect", "UplayWebCore", "GalaxyClient", "GalaxyClient Helper", "SocialClubHelper",
         "CrashReportClient", "UnityCrashHandler64", "UnityCrashHandler32",
         "explorer", "StartMenuExperienceHost", "SearchHost", "SearchApp", "ShellExperienceHost", "ShellHost",
         "GameBar", "GameBarFTServer", "XboxGameBarWidgets", "Taskmgr", "LockApp", "TextInputHost",
+    };
+
+    /// <summary>
+    /// Store-Clients, in denen der Nutzer womöglich etwas tun muss: anmelden, ein Update bestätigen, "Spielen" drücken.
+    /// Die verdeckt die Animation nicht, sonst startet z. B. ein Spiel über die EA-App nie.
+    /// </summary>
+    private static readonly HashSet<string> ClientProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EADesktop", "Origin", "EpicGamesLauncher", "RiotClientUx", "RiotClientUxRender", "Riot Client",
+        "Battle.net", "upc", "UbisoftConnect", "GalaxyClient", "SocialClubHelper",
     };
 
     private TimeSpan? _shownAt;
@@ -93,7 +116,12 @@ public sealed class SplashPolicy
             }
 
             // Ohne vorderes Fenster wechselt das Spiel gerade z. B. in den Vollbildmodus.
-            return foreground.IsSplash || foreground.Window == IntPtr.Zero ? SplashPlacement.BehindGame : SplashPlacement.Hidden;
+            if (foreground.IsSplash || foreground.Window == IntPtr.Zero)
+            {
+                return SplashPlacement.BehindGame;
+            }
+
+            return foreground.IsOwnProcess ? SplashPlacement.Front : SplashPlacement.Hidden;
         }
 
         // Nur große Fenster: Das Anti-Cheat-Fenster gehört oft schon zum Spielprozess, ist aber klein.
@@ -117,10 +145,15 @@ public sealed class SplashPolicy
             _candidate = IntPtr.Zero;
         }
 
+        if (foreground.ProcessName is { Length: > 0 } client && ClientProcesses.Contains(client))
+        {
+            return SplashPlacement.Bottom;
+        }
+
         return now - _shownAt >= GiveUp ? SplashPlacement.Bottom : SplashPlacement.Cover;
     }
 
     private static bool IsCandidate(SplashObservation window) =>
-        window.Window != IntPtr.Zero && !window.IsOwnProcess && !window.IsSplash
+        window.Window != IntPtr.Zero && !window.IsOwnProcess && !window.IsSplash && window.IsGameProcess
         && window.ProcessName is { } name && (name.Length == 0 || !IsHelper(name));
 }

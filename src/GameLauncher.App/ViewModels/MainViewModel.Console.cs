@@ -137,6 +137,17 @@ public sealed partial class MainViewModel
 
     public bool ReturnAfterPlaying => _services.Settings.ReturnAfterPlaying;
 
+    /// <summary>Firewall-Abfragen von Spielen abbrechen statt nach dem Admin-PIN zu fragen.</summary>
+    public bool CancelFirewallPrompts
+    {
+        get => _services.Settings.CancelFirewallPrompts;
+        set
+        {
+            _services.Settings.CancelFirewallPrompts = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Ob die Kopfzeile CPU, GPU und RAM zeigt.</summary>
     public bool ConsolePerformance
     {

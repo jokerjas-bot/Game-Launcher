@@ -117,6 +117,16 @@ public sealed class LauncherSettings(LauncherDatabase database)
         set => SetFlag("session_summary", value);
     }
 
+    /// <summary>
+    /// Fragt die Windows-Firewall beim Spielstart nach eingehenden Verbindungen, bricht der Launcher ab. Windows sperrt
+    /// dann nur eingehende Verbindungen in öffentlichen Netzen; online spielen geht weiter.
+    /// </summary>
+    public bool CancelFirewallPrompts
+    {
+        get => GetFlag("cancel_firewall_prompts", true);
+        set => SetFlag("cancel_firewall_prompts", value);
+    }
+
     /// <summary>Lautstärke der Töne im Konsolenmodus, 0 bis 100.</summary>
     public int SoundVolume
     {
