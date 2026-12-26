@@ -11,16 +11,24 @@ namespace GameLauncher.Providers.Steam;
 public sealed record SteamAppDetails(string? Type, IReadOnlyList<string> CoverPaths, string? BackgroundPath, GameInfo Info);
 
 /// <summary>
-/// Liest steam\appcache\appinfo.vdf (Binärformat, Versionen 28 und 29). Das Format ist nicht
-/// dokumentiert; Aufrufer müssen deshalb auch ohne diese Angaben zurechtkommen.
+/// Liest steam\appcache\appinfo.vdf (Binärformat, Versionen 28 und 29) und deren Nachfolger, die 256 Teildateien
+/// in steam\appcache\appinfo (Version 30, seit Dezember 2026). Das Format ist nicht dokumentiert; Aufrufer müssen
+/// deshalb auch ohne diese Angaben zurechtkommen.
 /// </summary>
 public static class SteamAppInfo
 {
     private const uint MagicV28 = 0x07564428;
     private const uint MagicV29 = 0x07564429;
+    private const uint MagicV30 = 0x0756442A;
 
     /// <summary>infoState, lastUpdated, Token, SHA1, changeNumber und SHA1 der Binärdaten.</summary>
     private const int EntryHeaderSize = 4 + 4 + 8 + 20 + 4 + 20;
+
+    /// <summary>In Version 30 steht vor den Daten eines Eintrags nur noch deren SHA1.</summary>
+    private const int ShardDataHashSize = 20;
+
+    /// <summary>AppId, Position und Länge am Anfang jedes Verzeichniseintrags; der Rest wird nicht gebraucht.</summary>
+    private const int MinShardIndexEntrySize = 4 + 4 + 4;
 
     private const int MaxDepth = 64;
 
@@ -57,6 +65,11 @@ public static class SteamAppInfo
     {
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         var magic = reader.ReadUInt32();
+        if (magic == MagicV30)
+        {
+            return ReadShard(reader, wantedAppIds);
+        }
+
         if (magic is not (MagicV28 or MagicV29))
         {
             throw new FormatException($"Unbekannte appinfo-Version 0x{magic:X8}.");
@@ -79,15 +92,76 @@ public static class SteamAppInfo
             if (wantedAppIds.Contains(appId))
             {
                 stream.Seek(EntryHeaderSize, SeekOrigin.Current);
-                var root = new VdfNode();
-                ReadChildren(reader, root, keyTable, 0);
-                result[appId] = ToDetails(root["appinfo"] ?? root);
+                result[appId] = ReadApp(reader, keyTable);
             }
 
             stream.Position = next;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Eine Teildatei der Version 30: Kopf, Verzeichnis der Apps, eigene Schlüsseltabelle, dann die Daten.
+    /// In welcher Teildatei eine App steht, ist nicht bekannt; Aufrufer lesen deshalb alle.
+    /// </summary>
+    private static Dictionary<uint, SteamAppDetails> ReadShard(BinaryReader reader, IReadOnlySet<uint> wantedAppIds)
+    {
+        var stream = reader.BaseStream;
+        stream.Seek(4 + 4 + 4, SeekOrigin.Current); // Universe, Nummer und Anzahl der Teildateien
+        var entryCount = reader.ReadUInt32();
+        var indexSize = reader.ReadUInt32();
+        var keyCount = reader.ReadUInt32();
+        var keyTableSize = reader.ReadUInt32();
+        stream.Seek(4 + 8, SeekOrigin.Current); // Größe der Daten und Prüfsumme
+
+        var result = new Dictionary<uint, SteamAppDetails>();
+        if (entryCount == 0)
+        {
+            return result;
+        }
+
+        var entrySize = indexSize / entryCount;
+        if (entrySize < MinShardIndexEntrySize || indexSize % entryCount != 0)
+        {
+            throw new FormatException("Unplausibles Verzeichnis in appinfo.");
+        }
+
+        var indexStart = stream.Position;
+        var found = new List<(uint AppId, uint Offset)>();
+        for (var i = 0L; i < entryCount; i++)
+        {
+            stream.Position = indexStart + (i * entrySize);
+            var appId = reader.ReadUInt32();
+            var offset = reader.ReadUInt32();
+            if (wantedAppIds.Contains(appId))
+            {
+                found.Add((appId, offset));
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            return result;
+        }
+
+        stream.Position = indexStart + indexSize;
+        var keyTable = ReadKeys(reader, keyCount);
+        var dataStart = indexStart + indexSize + keyTableSize;
+        foreach (var (appId, offset) in found)
+        {
+            stream.Position = dataStart + offset + ShardDataHashSize;
+            result[appId] = ReadApp(reader, keyTable);
+        }
+
+        return result;
+    }
+
+    private static SteamAppDetails ReadApp(BinaryReader reader, string[]? keyTable)
+    {
+        var root = new VdfNode();
+        ReadChildren(reader, root, keyTable, 0);
+        return ToDetails(root["appinfo"] ?? root);
     }
 
     private static SteamAppDetails ToDetails(VdfNode app)
@@ -145,7 +219,13 @@ public static class SteamAppInfo
         var entries = reader.BaseStream.Position;
         reader.BaseStream.Position = tableOffset;
 
-        var count = reader.ReadUInt32();
+        var keys = ReadKeys(reader, reader.ReadUInt32());
+        reader.BaseStream.Position = entries;
+        return keys;
+    }
+
+    private static string[] ReadKeys(BinaryReader reader, uint count)
+    {
         if (count > 1_000_000)
         {
             throw new FormatException("Unplausible Schlüsseltabelle in appinfo.vdf.");
@@ -157,7 +237,6 @@ public static class SteamAppInfo
             keys[i] = ReadString(reader);
         }
 
-        reader.BaseStream.Position = entries;
         return keys;
     }
 

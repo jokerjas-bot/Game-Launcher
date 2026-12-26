@@ -97,17 +97,42 @@ public sealed class SteamLibrary(string steamPath)
         }
     }
 
+    /// <summary>Neuere Steam-Versionen verteilen die Angaben auf viele Teildateien in einem Ordner statt auf eine Datei.</summary>
     private IReadOnlyDictionary<uint, SteamAppDetails> ReadAppInfo(IReadOnlySet<uint> appIds)
+    {
+        var cache = Path.Combine(steamPath, "appcache");
+        var result = new Dictionary<uint, SteamAppDetails>();
+        try
+        {
+            var shards = Path.Combine(cache, "appinfo");
+            var files = Directory.Exists(shards) ? Directory.GetFiles(shards, "appinfo_*.vdf") : [];
+            foreach (var file in files.Length > 0 ? files : [Path.Combine(cache, "appinfo.vdf")])
+            {
+                AddAppInfo(file, appIds, result);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Steam: Ordner appinfo nicht lesbar, Zusatzangaben fehlen", e);
+        }
+
+        return result;
+    }
+
+    /// <summary>Eine kaputte Teildatei kostet nur die Angaben zu den Spielen darin.</summary>
+    private static void AddAppInfo(string file, IReadOnlySet<uint> appIds, Dictionary<uint, SteamAppDetails> result)
     {
         try
         {
-            using var stream = SharedFile.Open(Path.Combine(steamPath, "appcache", "appinfo.vdf"));
-            return SteamAppInfo.Read(stream, appIds);
+            using var stream = SharedFile.Open(file);
+            foreach (var (appId, details) in SteamAppInfo.Read(stream, appIds))
+            {
+                result[appId] = details;
+            }
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Log.Error("Steam: appinfo.vdf nicht lesbar, Zusatzangaben fehlen", e);
-            return new Dictionary<uint, SteamAppDetails>();
+            Log.Error($"Steam: {Path.GetFileName(file)} nicht lesbar, Zusatzangaben fehlen", e);
         }
     }
 

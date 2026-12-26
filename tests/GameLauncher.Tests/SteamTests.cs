@@ -38,6 +38,7 @@ public class SteamAppInfoTests
     [Theory]
     [InlineData(28)]
     [InlineData(29)]
+    [InlineData(30)]
     public void LiestArtUndCoverNurFuerGesuchteApps(int version)
     {
         using var stream = BuildAppInfo(version);
@@ -53,17 +54,32 @@ public class SteamAppInfoTests
         Assert.Equal(["Abenteuer"], details.Info.Genres);
         Assert.Equal(["Koop"], details.Info.Modes);
         Assert.Equal(93, details.Info.ReviewPercent);
+        Assert.Equal(ControllerSupport.Full, details.Info.ControllerSupport);
     }
 
     [Fact]
     public void LehntUnbekannteVersionAb() =>
         Assert.Throws<FormatException>(() => SteamAppInfo.Read(new MemoryStream(new byte[64]), new HashSet<uint> { 1 }));
 
-    private static MemoryStream BuildAppInfo(int version)
+    [Fact]
+    public void LiestLeereTeildatei()
+    {
+        var empty = new byte[44];
+        BitConverter.GetBytes(0x0756442Au).CopyTo(empty, 0);
+
+        Assert.Empty(SteamAppInfo.Read(new MemoryStream(empty), new HashSet<uint> { 1 }));
+    }
+
+    internal static MemoryStream BuildAppInfo(int version)
     {
         var keys = new List<string>();
         var stream = new MemoryStream();
         var writer = new BinaryWriter(stream);
+        if (version == 30)
+        {
+            return BuildShard();
+        }
+
         writer.Write(version == 29 ? 0x07564429u : 0x07564428u);
         writer.Write(1u);
         if (version == 29)
@@ -87,15 +103,51 @@ public class SteamAppInfoTests
         stream.Position = 0;
         return stream;
 
+        // Version 30: Kopf mit 44 Byte, Verzeichnis mit 80 Byte je App, Schlüsseltabelle, Daten.
+        MemoryStream BuildShard()
+        {
+            var first = BuildBody(10, "Game", headerSize: 20);
+            var second = BuildBody(20, "Tool", headerSize: 20);
+            var table = keys.SelectMany(k => Encoding.UTF8.GetBytes(k).Append((byte)0)).ToArray();
+            foreach (var value in new[] { 0x0756442Au, 1u, 6u, 256u, 2u, 160u, (uint)keys.Count, (uint)table.Length, (uint)(first.Length + second.Length) })
+            {
+                writer.Write(value);
+            }
+
+            writer.Write(new byte[8]);
+            foreach (var (appId, offset, size) in new[] { (10u, 0, first.Length), (20u, first.Length, second.Length) })
+            {
+                writer.Write(appId);
+                writer.Write(offset);
+                writer.Write(size);
+                writer.Write(new byte[68]);
+            }
+
+            writer.Write(table);
+            writer.Write(first);
+            writer.Write(second);
+            stream.Position = 0;
+            return stream;
+        }
+
         void WriteEntry(uint appId, string type)
+        {
+            var body = BuildBody(appId, type, headerSize: 60);
+            writer.Write(appId);
+            writer.Write((uint)body.Length);
+            writer.Write(body);
+        }
+
+        byte[] BuildBody(uint appId, string type, int headerSize)
         {
             using var body = new MemoryStream();
             var w = new BinaryWriter(body);
-            w.Write(new byte[60]);
+            w.Write(new byte[headerSize]);
             Open(w, "appinfo");
             w.Write((byte)2); Key(w, "appid"); w.Write((int)appId);
             Open(w, "common");
             w.Write((byte)1); Key(w, "type"); WriteText(w, type);
+            w.Write((byte)1); Key(w, "controller_support"); WriteText(w, "full");
             w.Write((byte)2); Key(w, "steam_release_date"); w.Write(1612224000);
             w.Write((byte)2); Key(w, "review_percentage"); w.Write(93);
             Open(w, "associations");
@@ -120,9 +172,7 @@ public class SteamAppInfoTests
             }
 
             w.Write(new byte[] { 8, 8, 8, 8, 8 });
-            writer.Write(appId);
-            writer.Write((uint)body.Length);
-            writer.Write(body.ToArray());
+            return body.ToArray();
         }
 
         void Open(BinaryWriter w, string key)
@@ -229,6 +279,19 @@ public sealed class SteamLibraryTests : IDisposable
         _steam.Write("appcache/appinfo.vdf", "kaputt");
 
         Assert.Equal(EntryKind.Game, Assert.Single(Read()).Kind);
+    }
+
+    [Fact]
+    public void LiestControllerAngabenAusTeildateienTrotzKaputterDatei()
+    {
+        AddGame(_steam, 10, "Spiel", "Eins", flags: 4);
+        _steam.Write("appcache/appinfo/appinfo_00.vdf", "kaputt");
+        using (var shard = SteamAppInfoTests.BuildAppInfo(30))
+        {
+            File.WriteAllBytes(Path.Combine(_steam.Path, "appcache", "appinfo", "appinfo_06.vdf"), shard.ToArray());
+        }
+
+        Assert.Equal(ControllerSupport.Full, Assert.Single(Read()).Info.ControllerSupport);
     }
 
     private IReadOnlyList<Game> Read() => new SteamLibrary(_steam.Path).ReadGames();
